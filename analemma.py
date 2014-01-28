@@ -1,0 +1,50 @@
+from __future__ import print_function
+import math
+
+AVE_RADIAL_VEL = 0.98565327 #degrees per day of earth's travel around sun
+MIN_PER_DEGREE = 3.98891967 #minutes per degree of earth's rotation
+V = 78.746118 # value of v on March 21
+
+MAX_SUN_DEC = 23.45
+
+SINE_TILT   = math.sin(math.radians(MAX_SUN_DEC))
+COSINE_TILT = math.cos(math.radians(MAX_SUN_DEC))
+
+def equation_of_time(day_of_year):
+    """
+        Returns the time adjustment from solar time to local clock time
+        in minutes, based on the day of the year (integer). This ranges
+        from -15 to a bit over 15 minutes of correction
+    """
+    eot_ecc = (((AVE_RADIAL_VEL*(day_of_year-2))-((AVE_RADIAL_VEL*(day_of_year-2))+360/math.pi*0.016713*math.sin(math.radians(AVE_RADIAL_VEL*(day_of_year-2))))))*MIN_PER_DEGREE
+
+    e = AVE_RADIAL_VEL * (day_of_year-80)
+    if e >= 270:
+        e -= 360
+    elif e >= 90:
+        e -= 180
+
+    eot_tilt = MIN_PER_DEGREE * ( e- (math.degrees(math.atan(COSINE_TILT*math.tan(math.radians(e))))))
+
+    eot = eot_tilt + eot_ecc
+
+    #print day_of_year, eot_ecc, e, eot_tilt, eot
+
+    return eot
+
+def sun_declination(day_of_year):
+    """
+        Calculates the sun's declination based on the day of the year
+        (an integer).  The result is returned in degrees.
+
+        For example, Dec 22, day 356, is -23.45 degrees, and
+        Jun 21, day 172, is 23.45 degrees.  
+    """
+    w = (((AVE_RADIAL_VEL*(day_of_year-2))+360/math.pi*0.016713*math.sin(math.radians(AVE_RADIAL_VEL*(day_of_year-2)))))-V
+    return math.degrees(math.asin(math.sin(math.radians(w)) * SINE_TILT))
+
+
+if __name__ == '__main__':
+    for x in range(1,367):
+        print (x, equation_of_time(x), sun_declination(x))
+    
