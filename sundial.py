@@ -10,7 +10,7 @@ SPRING=0
 FALL=1
 SUMMER=1
 
-def svg_sundial_face(diameter, longitude=None, timezone=None):
+def svg_sundial_cylinder(diameter, longitude=None, timezone=None):
     """
         Construct a sundial diagram to place on the inside of a half cylinder.
         Returns an svgwrite object that can be written to file with .saveas(), 
@@ -37,7 +37,7 @@ def svg_sundial_face(diameter, longitude=None, timezone=None):
     if not longitude is None and not timezone is None:
         adjustment=(timezone * 15 - longitude)/15
     else:   
-        adjustment=None
+        adjustment=0
 
     hw = width / 2
     hh = height / 2
@@ -62,6 +62,7 @@ def svg_sundial_face(diameter, longitude=None, timezone=None):
 
     hourlabels = gridlines.add(dwg.g(font_size=width/12.0/4.0, 
                                      font_family='Times New Roman",Georgia,times,Serif',
+                                     stroke_width="0.2pt",
                                      ))
     labels = dwg.g(font_size=width/12.0/6.0, font_family='"Times New Roman",Georgia,times,Serif')
     small_labels = dwg.g(font_size=width/12.0/8.0, font_family='"Times New Roman",Georgia,times,Serif')
@@ -126,13 +127,9 @@ def svg_sundial_face(diameter, longitude=None, timezone=None):
     gridlines.add(dwg.line(start=_sh(-6,23.45), end=_sh(6,23.45)))
     gridlines.add(dwg.line(start=_sh(-6,0), end=_sh(6,0)))
 
-    if adjustment:
-        gridlines.add(dwg.line(start=_sh(adjustment,23.45), end=_sh(adjustment,30)))
+    gridlines.add(dwg.line(start=_sh(adjustment,23.45), end=_sh(adjustment,29), stroke_width='0.2pt'))
+    gridlines.add(dwg.line(start=_sh(adjustment,-23.45), end=_sh(adjustment,-29), stroke_width='0.2pt'))
 
-
-    dwg.add(gridlines)
-    dwg.add(labels)
-    dwg.add(small_labels)
 
     analemma = dwg.g(id='analemma',stroke='blue', stroke_width='0.5pt')
 
@@ -147,7 +144,6 @@ def svg_sundial_face(diameter, longitude=None, timezone=None):
 
     months = analemma.add(dwg.g(stroke='red'))
     
-    #markers = []
     for x in range(1,13):
         first_of_month = datetime.date(year,x,1)
         doy = int(first_of_month.strftime('%j'))
@@ -160,18 +156,13 @@ def svg_sundial_face(diameter, longitude=None, timezone=None):
             align="start"
             date = first_of_month.strftime(' .%b 1')
 
-        #marker = dwg.marker(insert=(0,0), size=(5,5))
-        #marker.viewbox(minx=-5, miny=-5, width=10, height=10)
-        #marker.add(dwg.circle((0, 0), r=5)).fill('red', opacity=0.5)
         months.add(dwg.circle( _sa(eot,sun), r=1))
         small_labels.add(dwg.text(date, _sa(eot,sun), text_anchor = align))
-        
 
+    dwg.add(gridlines)
+    dwg.add(labels)
+    dwg.add(small_labels)
 
-    #use_analemma = dwg.use(analemma)
-
-    #use_analemma.scale(width/60.0/12.0, height/23.45/2)
-    #dwg.add(use_analemma)
     dwg.add(analemma)
 
     return dwg
@@ -197,6 +188,10 @@ def svg_sundial_precision(diameter, which_half=WINTER, longitude=None, timezone=
         If no longitude and timezone are specified, the sundial will assume
         no difference between clock noon and solar noon.
 
+        The following kwargs are recognized:
+        mark_every_days - mark off every so many days starting at the beginning of the year
+        mark_sundays - if True, marks off Sundays in blue, for the current year
+
     """
 
     year = datetime.datetime.now().year
@@ -209,6 +204,7 @@ def svg_sundial_precision(diameter, which_half=WINTER, longitude=None, timezone=
         days = (-9,174)
 
     mark_every_days = kwargs.get('mark_every_days',None)
+    mark_sundays = kwargs.get('mark_sundays',True)
 
     width = diameter * math.pi / 2
     height = diameter / 2 * math.tan(math.radians(MAX_SUN_DEC)) * 2
@@ -248,6 +244,7 @@ def svg_sundial_precision(diameter, which_half=WINTER, longitude=None, timezone=
 
     hourlabels = gridlines.add(dwg.g(font_size=width/12.0/4.0, 
                                      font_family='Times New Roman,Georgia,times,Serif',
+                                     stroke_width='0.2pt'
                                      ))
     labels = dwg.g(font_size=width/12.0/6.0, font_family='"Times New Roman",Georgia,times,Serif')
     small_labels = dwg.g(font_size=width/12.0/8.0, font_family='"Times New Roman",Georgia,times,Serif')
@@ -256,36 +253,27 @@ def svg_sundial_precision(diameter, which_half=WINTER, longitude=None, timezone=
     labels.add(dwg.text('DST', _sh(1.5, 27), text_anchor='middle'))
     labels.add(dwg.text('DST', _sh(-3.5, 27), text_anchor='middle'))
     labels.add(dwg.text('DST', _sh(3.5, 27), text_anchor='middle'))
-    #small_labels.add(dwg.text('Add minutes', _sh(-.5, -0.5), text_anchor='middle'))
-    #small_labels.add(dwg.text('Substract minutes', _sh(.5, 2), text_anchor='middle'))
 
     for h in range(-6,7):
-        if h == -6:
-            align='start'
-        elif h == 6:
-            align='end'
-        else:
-            align='middle'
+        hourlabels.add(dwg.text("%d" % (h+12) ,_sh(h,-25),text_anchor="middle"))
+        hourlabels.add(dwg.text("%d" % (h+13) ,_sh(h,27),text_anchor="middle"))
 
-        hourlabels.add(dwg.text("%d" % (h+12) ,_sh(h,-25),text_anchor=align))
-        hourlabels.add(dwg.text("%d" % (h+13) ,_sh(h,27),text_anchor=align))
-        
-        #hg.add(dwg.text("%d" % (h+13) ,_sh(h,25),style='text-anchor:middle; dominant-baseline: hanging;'))
-
+        # calculate the hour lines, adjusted for the equation of time.
         points = []
         for d in xrange(*days):
+            if d == 0: continue # not sure if this is correct, but 0 overlaps with 366
             (x,y) = eot_table[d]
             x = h + x/60.0
             points.append( _sh(x,y) )
 
         gridlines.add(dwg.polyline( points, fill='none'))
 
-        #gridlines.add(dwg.line(start=_sh(h,-23.45),end=_sh(h,23.45)))
         if h == 6: continue
 
+        # mark off the 15 minute intervals between hours
         for m in range(15,60,15):
             points = []
-            for d in xrange(-9,174):
+            for d in xrange(*days):
                 (x,y) = eot_table[d]
                 x = h + m/60.0 + x/60.0
                 points.append( _sh(x,y) )
@@ -293,37 +281,22 @@ def svg_sundial_precision(diameter, which_half=WINTER, longitude=None, timezone=
             gridlines.add(dwg.polyline(points, fill='none',
                                    stroke_width='0.1pt'))
 
-        #if h == -1:
-        #    for m in [ 50, 55]:
-        #        gridlines.add(dwg.line(start=_sh(h+m/60.0,-23.45),end=_sh(h+m/60.0,23.45),
-        #                           stroke='darkgray', stroke_width='0.1pt'))
-        #if h == 0:
-        #    for m in [ 5, 10]:
-        #        gridlines.add(dwg.line(start=_sh(h+m/60.0,-23.45),end=_sh(h+m/60.0,23.45),
-        #                           stroke='darkgray', stroke_width='0.1pt'))
-            
-
-
-    #use_gridlines = dwg.use(gridlines)
+    # top and bottom, probably not needed at all.
     gridlines.add(dwg.line(start=_sh(-6,-23.45), end=_sh(6,-23.45), stroke_width='0.1pt'))
-    #gridlines.add(dwg.line(start=_sh(-6,-20), end=_sh(6,-20)))
-    #gridlines.add(dwg.line(start=_sh(-6,-10.4), end=_sh(6,-10.4)))
-    #gridlines.add(dwg.line(start=_sh(-6,10.6), end=_sh(6,10.6)))
-    #gridlines.add(dwg.line(start=_sh(-6,20.1), end=_sh(6,20.1)))
     gridlines.add(dwg.line(start=_sh(-6,23.45), end=_sh(6,23.45), stroke_width='0.1pt'))
-    #gridlines.add(dwg.line(start=_sh(-6,0), end=_sh(6,0)))
 
+    # place line-up marks so the cylinder's rotation can compensate
+    # for the difference between solar noon and clock noon.
     gridlines.add(dwg.line(start=_sh(adjustment,23.45), end=_sh(adjustment,29), stroke_width='0.2pt'))
     gridlines.add(dwg.line(start=_sh(adjustment,-23.45), end=_sh(adjustment,-29), stroke_width='0.2pt'))
 
 
-    dwg.add(gridlines)
-    dwg.add(labels)
-    dwg.add(small_labels)
-
+    # mark off special days, like the beginning of a month, sundays, or
+    # an arbitrary grid of days.
     for d in xrange(*days):
         eot = equation_of_time(d)
         sun = sun_declination(d)
+        if d == 0: continue
         if d<1:
             date = datetime.datetime.strptime("%d %d" % (year-1,d+366), '%Y %j', )
         else:
@@ -332,17 +305,33 @@ def svg_sundial_precision(diameter, which_half=WINTER, longitude=None, timezone=
         day_of_month = int(date.strftime('%d'))
         day_of_week = int(date.strftime('%w'))
 
-        if day_of_week == 0:
+        if day_of_month == 1:
+            # mark the first day of the year
+            gridlines.add(dwg.line(start=_sh(-6 + eot/60.0,sun), end=_sh(6 + eot/60.0,sun)))
+            if which_half:
+                small_labels.add(dwg.text(date.strftime('%b'), 
+                                          _sh(-2.5 + eot/60.0,sun-.5)))
+                small_labels.add(dwg.text(date.strftime('%b'), 
+                                          _sh(2.5 + eot/60.0,sun-.5)))
+            else:
+                small_labels.add(dwg.text(date.strftime('%b'), 
+                                          _sh(-2.5 + eot/60.0,sun+1.5)))
+                small_labels.add(dwg.text(date.strftime('%b'), 
+                                          _sh(2.5 + eot/60.0,sun+1.5)))
+        elif mark_sundays and day_of_week == 0:
+            # mark the sundays
             gridlines.add(dwg.line(start=_sh(-6 + eot/60.0,sun), end=_sh(6 + eot/60.0,sun),
                                    stroke_width="0.1pt",stroke="blue"))
-        elif day_of_month == 1:
-            gridlines.add(dwg.line(start=_sh(-6 + eot/60.0,sun), end=_sh(6 + eot/60.0,sun)))
         elif mark_every_days and (d % mark_every_days) == 0:
             # mark every mark_every_days number of days with a line.
             # for big charts you can mark each day.
             gridlines.add(dwg.line(start=_sh(-6 + eot/60.0,sun), end=_sh(6 + eot/60.0,sun),
                                    stroke_width="0.1pt"))
             
+    dwg.add(gridlines)
+    dwg.add(labels)
+    dwg.add(small_labels)
+
     return dwg
 
     
@@ -376,7 +365,16 @@ if __name__ == "__main__":
                         help='Calculate solar noon adjustment mark based on longitude, and this timezone, presented as an number based on GMT.  For example, -7, or -3.5.',
                         )
 
+    parser.add_argument('--precision', '-p',
+                        action='store_true',
+                        help = 'Construct a precision diagram, that warps the grid to include analemma adjustments. Can only produce half a year at a time.',
+                        )
 
+    parser.add_argument('--season', '-s', metavar='SEASON',
+                        action='store',
+                        default=0,
+                        help='When using -p, construct a diagram for the half of the year that contains this season. Valid options are spring, summer, fall, winter, or 0 for first half, 1 for second half.',
+                        )
     parser.add_argument('diameter', metavar='DIAMETER',
                         action='store',
                         type=float,
@@ -402,9 +400,30 @@ if __name__ == "__main__":
     if args.longitude and not args.timezone:
         args.timezone = time.timezone / -3600
 
+    if args.season:
+        if args.season.lower() == 'spring' or args.season.lower() == 'winter':
+            args.season = 0
+        elif args.season.lower() == 'summer' or args.season.lower() == 'fall':
+            args.season = 1
+        else:
+            try:
+                args.season = int(args.season)
+                if args.season < 0 or args.season > 1:
+                    args.season = None
+            except ValueError:
+                args.season = None
+            if args.season is None:
+                print ("Error! You must specify an argument to season that is one of:")
+                print ("winter, spring, summer, fall, 0, or 1.")
+                print ()
+                sys.exit(1)
+
     # if not args.timezone: get it from the default system time zone
 
-    dwg = svg_sundial_precision(diameter,args.longitude,args.timezone,mark_every_days=7)
+    if args.precision:
+        dwg = svg_sundial_precision(diameter,args.season, args.longitude,args.timezone,)
+    else:
+        dwg = svg_sundial_cylinder(diameter,args.longitude,args.timezone)
 
     if not args.output:
         print(dwg.tostring())
