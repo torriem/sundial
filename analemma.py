@@ -1,3 +1,14 @@
+"""
+    Analemma calculation formulas
+
+    Copyright 2014 Michael Torrie <torriem@gmail.com>
+    All rights reserved.
+    Code licensed under the GPLv3. That's right.  The GPLv3.
+    http://gplv3.fsf.org/
+
+    The formulas themselves are not copyrightable.
+"""
+
 from __future__ import print_function
 import math
 

@@ -1,3 +1,12 @@
+"""
+    Cylindrical sundial chart generator
+
+    Copyright 2014 Michael Torrie <torriem@gmail.com>
+    All rights reserved.
+    Code licensed under the GPLv3. That's right.  The GPLv3.
+    http://gplv3.fsf.org/
+"""
+
 from __future__ import print_function
 from analemma import equation_of_time, sun_declination, MAX_SUN_DEC
 import svgwrite
