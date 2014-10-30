@@ -16,7 +16,7 @@ AVE_RADIAL_VEL = 0.98565327 #degrees per day of earth's travel around sun
 MIN_PER_DEGREE = 3.98891967 #minutes per degree of earth's rotation
 V = 78.746118 # value of v on March 21
 
-MAX_SUN_DEC = 23.45
+MAX_SUN_DEC = 23.45 # maximum declination of the earth's tilt.
 
 SINE_TILT   = math.sin(math.radians(MAX_SUN_DEC))
 COSINE_TILT = math.cos(math.radians(MAX_SUN_DEC))
@@ -37,6 +37,8 @@ def equation_of_time(day_of_year):
 
     eot_tilt = MIN_PER_DEGREE * ( e- (math.degrees(math.atan(COSINE_TILT*math.tan(math.radians(e))))))
 
+    # Combine the effect of the tilt with the effect of the eliptical orbit
+    # The result is the offset in minutes.
     eot = eot_tilt + eot_ecc
 
     #print day_of_year, eot_ecc, e, eot_tilt, eot
