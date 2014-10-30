@@ -1,3 +1,5 @@
+#!/usr/bin/python2
+
 """
     Cylindrical sundial chart generator
 
@@ -14,18 +16,23 @@ from svgwrite import mm
 import math
 import datetime
 
-WINTER=0
-SPRING=0
-FALL=1
-SUMMER=1
+WINTER_SPRING=0
+SUMMER_FALL=1
 
-def svg_sundial_cylinder(diameter, longitude=None, timezone=None):
+CYLINDRICAL=0
+INCLINED=1
+FLAT=2
+VERTICAL=3
+
+
+def svg_sundial(diameter, sundial_type=None, latitude=None, longitude=None, timezone=None, **kwargs):
     """
         Construct a sundial diagram to place on the inside of a half cylinder.
         Returns an svgwrite object that can be written to file with .saveas(), 
         or converted to a string with .tostring().
 
-        diameter is the diameter of the cylinder in millimetres.
+        diameter is the diameter of the cylinder in millimetres, or the distance
+        from the gnomon to the surface of the sundial.
 
         longitude is the longitude of the placement of the sundial in decimal
         format.
@@ -40,41 +47,91 @@ def svg_sundial_cylinder(diameter, longitude=None, timezone=None):
 
     year = datetime.datetime.now().year
 
-    width = diameter * math.pi / 2
-    height = diameter / 2 * math.tan(math.radians(MAX_SUN_DEC)) * 2
-
     if not longitude is None and not timezone is None:
         adjustment=(timezone * 15 - longitude)/15
     else:   
         adjustment=0
+        
+    print (adjustment)
+
+    def _sh_cylinder (x, y):
+        """
+            x is in hours, y is in degrees
+    
+            scale coordinates from hours and degrees to x and y coords
+            based on the intended diameter of the sundial.
+        """
+        return ((x-adjustment)*width/12,math.tan(math.radians(y))*diameter/2 )
+    
+    def _sa_cylinder (x,y):
+        """
+            x is in minutes, y is in degrees
+            scale coordinates from minutes and degrees to x and y coords
+            based on the intended diameter of the sundial.
+        """
+        return ((x-adjustment)*width/60.0/12.0, math.tan(math.radians(y))*diameter/2 )
+    
+    def _sh_inclined (x, y):
+        """
+            x is in hours, y is in degrees
+    
+            scale coordinates from hours and degrees to x and y coords
+            based on the intended diameter of the sundial.
+        """
+        angle = (x-adjustment) / 12.0 * 180
+        if angle > 75: angle = 75
+        if angle < -75: angle = -75
+
+        return ( math.tan(math.radians(angle))*diameter, math.tan(math.radians(y))*diameter)
+
+    def _sa_inclined (x,y):
+        """
+            x is in minutes, y is in degrees
+            scale coordinates from minutes and degrees to x and y coords
+            based on the intended diameter of the sundial.
+        """
+        angle = ((x/60.0)-adjustment)/12.0 * 180
+        if angle > 75: angle = 75
+        if angle < -75: angle = -75
+        return ( math.tan(math.radians(angle))*diameter, math.tan(math.radians(y))*diameter )
+    
+    
+    if sundial_type == INCLINED:
+        _sh = _sh_inclined
+        _sa = _sa_inclined
+
+        width = math.tan(math.radians(75))*diameter*2
+        height = math.tan(math.radians(MAX_SUN_DEC))*diameter*2
+
+    else:
+        # default is cylindrical
+        _sh = _sh_cylinder
+        _sa = _sa_cylinder
+
+        width = diameter * math.pi / 2
+        height = diameter / 2 * math.tan(math.radians(MAX_SUN_DEC)) * 2
 
     hw = width / 2
     hh = height / 2
+    minx = -hw*1.10
+    miny = -hh*1.25
+    size = (width*1.25*mm, height*1.25*mm)
+    width = width * 1.10
+    height = height * 1.25
 
-    def _sh (x, y):
-        """
-            x is in hours, y is in degrees
-        """
-        return (x*width/12,math.tan(math.radians(y))*diameter/2 )
-
-    def _sa (x,y):
-        """
-            x is in minutes, y is in degrees
-        """
-        return (x*width/60.0/12.0, math.tan(math.radians(y))*diameter/2 )
 
     # the file won't actually be written here, but we need to supply a file name
-    dwg = svgwrite.Drawing('/tmp/sundial.svg', size=(width*1.10*mm, height*1.25*mm))
-    dwg.viewbox(minx=-hw*1.10,miny=-hh*1.25,width=width*1.10,height=height*1.25)
+    dwg = svgwrite.Drawing('/tmp/sundial.svg', size=size)
+    dwg.viewbox(minx=minx, miny=miny, width=width, height=height)
 
     gridlines = dwg.g(id='gridlines', stroke='black', style='stroke-linecap:square', stroke_width='0.5pt')
 
-    hourlabels = gridlines.add(dwg.g(font_size=width/12.0/4.0, 
+    hourlabels = gridlines.add(dwg.g(font_size=height/MAX_SUN_DEC *2.5, 
                                      font_family='Times New Roman",Georgia,times,Serif',
                                      stroke_width="0.2pt",
                                      ))
-    labels = dwg.g(font_size=width/12.0/6.0, font_family='"Times New Roman",Georgia,times,Serif')
-    small_labels = dwg.g(font_size=width/12.0/8.0, font_family='"Times New Roman",Georgia,times,Serif')
+    labels = dwg.g(font_size=height/MAX_SUN_DEC * 1.5, font_family='"Times New Roman",Georgia,times,Serif')
+    small_labels = dwg.g(font_size=height/MAX_SUN_DEC, font_family='"Times New Roman",Georgia,times,Serif')
 
     labels.add(dwg.text('DST', _sh(-1.5, 27), text_anchor='middle'))
     labels.add(dwg.text('DST', _sh(1.5, 27), text_anchor='middle'))
@@ -97,11 +154,18 @@ def svg_sundial_cylinder(diameter, longitude=None, timezone=None):
     labels.add(dwg.text('Jun 21', _sh(-2.5,23.0), text_anchor='middle'))
     labels.add(dwg.text('Jun 21', _sh(2.5,23.0), text_anchor='middle'))
   
-    for h in range(-6,7):
+    if sundial_type == INCLINED:
+        minhour=-5
+        maxhour=7
+    else:
+        minhour=-6
+        maxhour=7
+
+    for h in range(minhour,maxhour):
         gridlines.add(dwg.line(start=_sh(h,-23.45),end=_sh(h,23.45)))
-        if h == -6:
+        if h == minhour:
             align='start'
-        elif h == 6:
+        elif h == maxhour:
             align='end'
         else:
             align='middle'
@@ -110,7 +174,7 @@ def svg_sundial_cylinder(diameter, longitude=None, timezone=None):
         hourlabels.add(dwg.text("%d" % (h+13) ,_sh(h,27),text_anchor=align))
         #hg.add(dwg.text("%d" % (h+13) ,_sh(h,25),style='text-anchor:middle; dominant-baseline: hanging;'))
 
-        if h == 6: continue
+        if h == maxhour-1: continue
         for m in range(15,60,15):
             gridlines.add(dwg.line(start=_sh(h+m/60.0,-23.45),end=_sh(h+m/60.0,23.45),
                                    stroke='gray', stroke_width='0.1pt'))
@@ -176,15 +240,16 @@ def svg_sundial_cylinder(diameter, longitude=None, timezone=None):
 
     return dwg
 
-def svg_sundial_precision(diameter, which_half=WINTER, longitude=None, timezone=None, **kwargs):
+def svg_sundial_precision(diameter, which_half=WINTER_SPRING, sundial_typ=None, longitude=None, timezone=None, **kwargs):
     """
         Construct a sundial diagram to place on the inside of a half cylinder.
         Returns an svgwrite object that can be written to file with .saveas(), 
         or converted to a string with .tostring().
 
-        diameter is the diameter of the cylinder in millimetres.
+        diameter is the diameter of the cylinder in millimetres, or distance from the
+        gnomon to the surface.
 
-        which_half is either WINTER or SPRING, or FALL or SUMMER.  We can only generate
+        which_half is either WINTER_SPRING, or SUMMER_FALL.  We can only generate
         one half of the year at a time (otherwise it's a mess!)
 
         longitude is the longitude of the placement of the sundial in decimal
@@ -215,16 +280,10 @@ def svg_sundial_precision(diameter, which_half=WINTER, longitude=None, timezone=
     mark_every_days = kwargs.get('mark_every_days',None)
     mark_sundays = kwargs.get('mark_sundays',True)
 
-    width = diameter * math.pi / 2
-    height = diameter / 2 * math.tan(math.radians(MAX_SUN_DEC)) * 2
-
     if not longitude is None and not timezone is None:
         adjustment=(timezone * 15 - longitude)/15
     else:   
         adjustment=0
-
-    hw = width / 2
-    hh = height / 2
 
     eot_table = {}
     for d in xrange(-10,377):
@@ -233,21 +292,53 @@ def svg_sundial_precision(diameter, which_half=WINTER, longitude=None, timezone=
         eot_table[d] = (x,y)
  
 
-    def _sh (x, y):
+    def _sh_cylinder (x, y):
         """
             x is in hours, y is in degrees
-        """
-        return (x*width/12,math.tan(math.radians(y))*diameter/2 )
 
-    def _sa (x,y):
+            Scale coordinates from hours and degrees to x and y coords
+            based on the intended diameter of the sundial.
         """
-            x is in minutes, y is in degrees
-        """
-        return (x*width/60.0/12.0, math.tan(math.radians(y))*diameter/2 )
+        return ((x-adjustment)*width/12,math.tan(math.radians(y))*diameter/2 )
 
-    # the file won't actually be written here, but we need to supply a file name
-    dwg = svgwrite.Drawing('/tmp/sundial.svg', size=(width*1.10*mm, height*1.25*mm))
-    dwg.viewbox(minx=-hw*1.10,miny=-hh*1.25,width=width*1.10,height=height*1.25)
+    def _sh_inclined (x, y):
+        """
+            x is in hours, y is in degrees
+    
+            scale coordinates from hours and degrees to x and y coords
+            based on the intended diameter of the sundial.
+        """
+        angle = (x-adjustment) / 12.0 * 180
+        if angle > 89: angle = 89
+        if angle < -89: angle = -89
+
+        return ( math.tan(math.radians(angle))*diameter, math.tan(math.radians(y))*diameter)
+
+   
+    if sundial_type == INCLINED:
+        _sh = _sh_inclined
+
+        width = math.tan(math.radians(60))*diameter*2
+        height = math.tan(math.radians(MAX_SUN_DEC))*diameter*2
+
+    else:
+        # default is cylindrical
+        _sh = _sh_cylinder
+
+        width = diameter * math.pi / 2
+        height = diameter / 2 * math.tan(math.radians(MAX_SUN_DEC)) * 2
+
+    hw = width / 2
+    hh = height / 2
+    minx = -hw*1.10
+    miny = -hh*1.25
+    size = (width*1.10*mm, height*1.25*mm)
+    width = width * 1.10
+    height = height * 1.25
+
+
+    dwg = svgwrite.Drawing('/tmp/sundial.svg', size=size)
+    dwg.viewbox(minx=minx,miny=miny,width=width,height=height)
 
     gridlines = dwg.g(id='gridlines', stroke='black', style='stroke-linecap:square', stroke_width='0.5pt')
 
@@ -263,7 +354,14 @@ def svg_sundial_precision(diameter, which_half=WINTER, longitude=None, timezone=
     labels.add(dwg.text('DST', _sh(-3.5, 27), text_anchor='middle'))
     labels.add(dwg.text('DST', _sh(3.5, 27), text_anchor='middle'))
 
-    for h in range(-6,7):
+    #if sundial_type == INCLINED:
+    #    minhour=-4
+    #    maxhour=6
+    #else:
+    minhour=-6
+    maxhour=7
+
+    for h in range(minhour,maxhour):
         hourlabels.add(dwg.text("%d" % (h+12) ,_sh(h,-25),text_anchor="middle"))
         hourlabels.add(dwg.text("%d" % (h+13) ,_sh(h,27),text_anchor="middle"))
 
@@ -277,7 +375,7 @@ def svg_sundial_precision(diameter, which_half=WINTER, longitude=None, timezone=
 
         gridlines.add(dwg.polyline( points, fill='none'))
 
-        if h == 6: continue
+        if h == maxhour-1: continue
 
         # mark off the 15 minute intervals between hours
         for m in range(15,60,15):
@@ -350,7 +448,7 @@ if __name__ == "__main__":
     import sys
     import time
 
-    parser = argparse.ArgumentParser(description="Generate an svg sundial diagram for a half cylinder of a given diameter.")
+    parser = argparse.ArgumentParser(description="Generate an svg sundial diagram for a half cylinder of a given diameter.  Unless specified, the default chart is intended for a circular half pipe type of sundial.")
 
     parser.add_argument('-m', 
                         action='store_true',
@@ -365,7 +463,13 @@ if __name__ == "__main__":
     parser.add_argument('--longitude', '-l', metavar='LONGITUDE',
                         action='store',
                         type=float,
-                        help='Calculate solar noon adjustment mark based on this longitude and the time zone specified with -t or the system\'s default time zone.',
+                        help='Calculate solar noon adjustment mark based on this longitude and the time zone specified with -t or the system\'s default time zone.  Should be a decimal number.',
+                        )
+
+    parser.add_argument('--latitude', '-a', metavar='LATITUDE',
+                        action='store',
+                        type=float,
+                        help='Adjust flat projections for this latitude. Should be a decimal number.',
                         )
 
     parser.add_argument('--timezone', '-t', metavar='TIMEZONE',
@@ -377,6 +481,11 @@ if __name__ == "__main__":
     parser.add_argument('--precision', '-p',
                         action='store_true',
                         help = 'Construct a precision diagram, that warps the grid to include analemma adjustments. Can only produce half a year at a time.',
+                        )
+
+    parser.add_argument('--type', '-y',
+                        action='store',
+                        help = 'Specify which projection to generate. One of flat, inclined, or cylindrical.  Default is cylindrical.  A flat chart requires that you also specify the latitude arguement.',
                         )
 
     parser.add_argument('--season', '-s', metavar='SEASON',
@@ -411,9 +520,9 @@ if __name__ == "__main__":
 
     if args.season:
         if args.season.lower() == 'spring' or args.season.lower() == 'winter':
-            args.season = 0
+            args.season = WINTER_SPRING
         elif args.season.lower() == 'summer' or args.season.lower() == 'fall':
-            args.season = 1
+            args.season = SUMMER_FALL
         else:
             try:
                 args.season = int(args.season)
@@ -429,10 +538,23 @@ if __name__ == "__main__":
 
     # if not args.timezone: get it from the default system time zone
 
+    #if args.flat or args.vertical and not args.latitude:
+    #    print ("Error! You must specify a latitude when requesting a flat or")
+    #    print ("or vertical projection.")
+    #    sys.exit(1)
+
+    sundial_type = CYLINDRICAL
+
+    if args.type:
+        if args.type.lower() == 'inclined':
+            sundial_type = INCLINED
+        elif args.type.lower() == 'flat':
+            sundial_type = FLAT
+
     if args.precision:
-        dwg = svg_sundial_precision(diameter,args.season, args.longitude,args.timezone,)
+        dwg = svg_sundial_precision(diameter,which_half=args.season, sundial_type=sundial_type, latitude=args.latitude, longitude=args.longitude,timezone=args.timezone)
     else:
-        dwg = svg_sundial_cylinder(diameter,args.longitude,args.timezone)
+        dwg = svg_sundial(diameter,sundial_type=sundial_type, latitude=args.latitude, longitude=args.longitude,timezone=args.timezone)
 
     if not args.output:
         print(dwg.tostring())
