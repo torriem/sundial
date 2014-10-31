@@ -24,6 +24,17 @@ INCLINED=1
 FLAT=2
 VERTICAL=3
 
+"""
+
+
+
+    Notes: there is what appears to be some redundancy of code here.  Each of the
+    sundial types requires similar convenience functions.  But the convenience functions
+    require local variables defined in these sundial functions, so they are defined
+    as nested functions.
+
+"""
+
 
 def svg_sundial(diameter, sundial_type=None, latitude=None, longitude=None, timezone=None, **kwargs):
     """
@@ -52,7 +63,9 @@ def svg_sundial(diameter, sundial_type=None, latitude=None, longitude=None, time
     else:   
         adjustment=0
         
-    print (adjustment)
+    # convenience closure functions to eliminate a lot of typing. These translate
+    # coordinates from hours and sun angle onto the image using the appropriate
+    # projection.
 
     def _sh_cylinder (x, y):
         """
@@ -69,7 +82,7 @@ def svg_sundial(diameter, sundial_type=None, latitude=None, longitude=None, time
             scale coordinates from minutes and degrees to x and y coords
             based on the intended diameter of the sundial.
         """
-        return ((x-adjustment)*width/60.0/12.0, math.tan(math.radians(y))*diameter/2 )
+        return ((x/60.0 - adjustment)/12.0*width, math.tan(math.radians(y))*diameter/2 )
     
     def _sh_inclined (x, y):
         """
@@ -82,7 +95,8 @@ def svg_sundial(diameter, sundial_type=None, latitude=None, longitude=None, time
         if angle > 75: angle = 75
         if angle < -75: angle = -75
 
-        return ( math.tan(math.radians(angle))*diameter, math.tan(math.radians(y))*diameter)
+        l = diameter / math.cos(math.radians(angle))
+        return ( math.tan(math.radians(angle))*diameter, math.tan(math.radians(y))*l)
 
     def _sa_inclined (x,y):
         """
@@ -93,15 +107,16 @@ def svg_sundial(diameter, sundial_type=None, latitude=None, longitude=None, time
         angle = ((x/60.0)-adjustment)/12.0 * 180
         if angle > 75: angle = 75
         if angle < -75: angle = -75
-        return ( math.tan(math.radians(angle))*diameter, math.tan(math.radians(y))*diameter )
-    
+
+        l = diameter / math.cos(math.radians(angle))
+        return ( math.tan(math.radians(angle))*diameter, math.tan(math.radians(y))*l)
     
     if sundial_type == INCLINED:
         _sh = _sh_inclined
         _sa = _sa_inclined
 
         width = math.tan(math.radians(75))*diameter*2
-        height = math.tan(math.radians(MAX_SUN_DEC))*diameter*2
+        height = math.tan(math.radians(MAX_SUN_DEC))*diameter*3.5
 
     else:
         # default is cylindrical
@@ -126,11 +141,11 @@ def svg_sundial(diameter, sundial_type=None, latitude=None, longitude=None, time
 
     gridlines = dwg.g(id='gridlines', stroke='black', style='stroke-linecap:square', stroke_width='0.5pt')
 
-    hourlabels = gridlines.add(dwg.g(font_size=height/MAX_SUN_DEC *2.5, 
+    hourlabels = gridlines.add(dwg.g(font_size=height/MAX_SUN_DEC *2, 
                                      font_family='Times New Roman",Georgia,times,Serif',
                                      stroke_width="0.2pt",
                                      ))
-    labels = dwg.g(font_size=height/MAX_SUN_DEC * 1.5, font_family='"Times New Roman",Georgia,times,Serif')
+    labels = dwg.g(font_size=height/MAX_SUN_DEC * 1.2, font_family='"Times New Roman",Georgia,times,Serif')
     small_labels = dwg.g(font_size=height/MAX_SUN_DEC, font_family='"Times New Roman",Georgia,times,Serif')
 
     labels.add(dwg.text('DST', _sh(-1.5, 27), text_anchor='middle'))
@@ -175,6 +190,7 @@ def svg_sundial(diameter, sundial_type=None, latitude=None, longitude=None, time
         #hg.add(dwg.text("%d" % (h+13) ,_sh(h,25),style='text-anchor:middle; dominant-baseline: hanging;'))
 
         if h == maxhour-1: continue
+
         for m in range(15,60,15):
             gridlines.add(dwg.line(start=_sh(h+m/60.0,-23.45),end=_sh(h+m/60.0,23.45),
                                    stroke='gray', stroke_width='0.1pt'))
@@ -188,21 +204,62 @@ def svg_sundial(diameter, sundial_type=None, latitude=None, longitude=None, time
                 gridlines.add(dwg.line(start=_sh(h+m/60.0,-23.45),end=_sh(h+m/60.0,23.45),
                                    stroke='darkgray', stroke_width='0.1pt'))
             
+    # convenience closure to project the horizontal lines onto the surface
+    # according to our type (cylinder, flat, inclined, etc).
+
+    def _horiz_line_at (angle, **kwargs):
+        # all kwargs excetp eot_offset passed to the line drawing function
+
+        if 'eot_offset' in kwargs:
+            eot_offset = kwargs['eot_offset']
+            del kwargs['eot_offset']
+        else:
+            eot_offset = 0
+        if sundial_type == CYLINDRICAL:
+            gridlines.add(dwg.line(start=_sh(-6+eot_offset/60,angle), end=_sh(6+eot_offset/60,angle), **kwargs))
+        else:
+            for h in range(minhour, maxhour-1):
+                for m in range(0,60,5):
+                    x1 = h+(m+eot_offset)/60
+                    x2 = h+(m+eot_offset+5)/60
+                    gridlines.add(dwg.line(start=_sh(x1,angle), end=_sh(x2,angle), **kwargs))
+
 
 
 
     #use_gridlines = dwg.use(gridlines)
-    gridlines.add(dwg.line(start=_sh(-6,-23.45), end=_sh(6,-23.45)))
-    gridlines.add(dwg.line(start=_sh(-6,-20), end=_sh(6,-20)))
-    gridlines.add(dwg.line(start=_sh(-6,-10.4), end=_sh(6,-10.4)))
-    gridlines.add(dwg.line(start=_sh(-6,10.6), end=_sh(6,10.6)))
-    gridlines.add(dwg.line(start=_sh(-6,20.1), end=_sh(6,20.1)))
-    gridlines.add(dwg.line(start=_sh(-6,23.45), end=_sh(6,23.45)))
-    gridlines.add(dwg.line(start=_sh(-6,0), end=_sh(6,0)))
+
+    _horiz_line_at(-23.45)
+    _horiz_line_at(-20)
+    _horiz_line_at(-10.4)
+    _horiz_line_at(0)
+    _horiz_line_at(10.6)
+    _horiz_line_at(20.1)
+    _horiz_line_at(23.45)
+
+    #if sundial_type == CYLINDRICAL:
+    #    gridlines.add(dwg.line(start=_sh(-6,-23.45), end=_sh(6,-23.45)))
+    #    gridlines.add(dwg.line(start=_sh(-6,-20), end=_sh(6,-20)))
+    #    gridlines.add(dwg.line(start=_sh(-6,-10.4), end=_sh(6,-10.4)))
+    #    gridlines.add(dwg.line(start=_sh(-6,10.6), end=_sh(6,10.6)))
+    #    gridlines.add(dwg.line(start=_sh(-6,20.1), end=_sh(6,20.1)))
+    #    gridlines.add(dwg.line(start=_sh(-6,23.45), end=_sh(6,23.45)))
+    #    gridlines.add(dwg.line(start=_sh(-6,0), end=_sh(6,0)))
+    #else:
+    #    for h in range(minhour, maxhour-1):
+    #        for m in range(0,60,5):
+    #            x1 = h+m/60
+    #            x2 = h+(m+5)/60
+    #            gridlines.add(dwg.line(start=_sh(x1,-23.45), end=_sh(x2,-23.45)))
+    #            gridlines.add(dwg.line(start=_sh(x1,-20), end=_sh(x2,-20)))
+    #            gridlines.add(dwg.line(start=_sh(x1,-10.4), end=_sh(x2,-10.4)))
+    #            gridlines.add(dwg.line(start=_sh(x1,10.6), end=_sh(x2,10.6)))
+    #            gridlines.add(dwg.line(start=_sh(x1,20.1), end=_sh(x2,20.1)))
+    #            gridlines.add(dwg.line(start=_sh(x1,23.45), end=_sh(x2,23.45)))
+    #            gridlines.add(dwg.line(start=_sh(x1,0), end=_sh(x2,0)))
 
     gridlines.add(dwg.line(start=_sh(adjustment,23.45), end=_sh(adjustment,29), stroke_width='0.2pt'))
     gridlines.add(dwg.line(start=_sh(adjustment,-23.45), end=_sh(adjustment,-29), stroke_width='0.2pt'))
-
 
     analemma = dwg.g(id='analemma',stroke='blue', stroke_width='0.5pt')
 
@@ -291,6 +348,9 @@ def svg_sundial_precision(diameter, which_half=WINTER_SPRING, sundial_typ=None, 
         y = sun_declination(d)
         eot_table[d] = (x,y)
  
+    # convenience closure functions to eliminate a lot of typing. These translate
+    # coordinates from hours and sun angle onto the image using the appropriate
+    # projection.
 
     def _sh_cylinder (x, y):
         """
@@ -312,14 +372,18 @@ def svg_sundial_precision(diameter, which_half=WINTER_SPRING, sundial_typ=None, 
         if angle > 89: angle = 89
         if angle < -89: angle = -89
 
-        return ( math.tan(math.radians(angle))*diameter, math.tan(math.radians(y))*diameter)
+        # length of ray that falls through to flat surface
+        l = diameter / math.cos(math.radians(angle))
 
-   
+        return ( math.tan(math.radians(angle))*diameter, math.tan(math.radians(y))*l)
+
+
+    # customize things based on projection requested.
     if sundial_type == INCLINED:
         _sh = _sh_inclined
 
         width = math.tan(math.radians(60))*diameter*2
-        height = math.tan(math.radians(MAX_SUN_DEC))*diameter*2
+        height = math.tan(math.radians(MAX_SUN_DEC))*diameter*3.5
 
     else:
         # default is cylindrical
@@ -388,15 +452,35 @@ def svg_sundial_precision(diameter, which_half=WINTER_SPRING, sundial_typ=None, 
             gridlines.add(dwg.polyline(points, fill='none',
                                    stroke_width='0.1pt'))
 
+    # convenience closure function to project the horizontal lines onto the surface
+    # according to our type (cylinder, flat, inclined, etc).
+
+    def _horiz_line_at (angle, **kwargs):
+        # all kwargs excetp eot_offset passed to the line drawing function
+
+        if 'eot_offset' in kwargs:
+            eot_offset = kwargs['eot_offset']
+            del kwargs['eot_offset']
+        else:
+            eot_offset = 0
+
+        if sundial_type == CYLINDRICAL:
+            gridlines.add(dwg.line(start=_sh(-6+eot_offset/60,angle), end=_sh(6+eot_offset/60,angle), **kwargs))
+        else:
+            for h in range(minhour, maxhour-1):
+                for m in range(0,60,5):
+                    x1 = h+(m+eot_offset)/60
+                    x2 = h+(m+eot_offset+5)/60
+                    gridlines.add(dwg.line(start=_sh(x1,angle), end=_sh(x2,angle), **kwargs))
+
     # top and bottom, probably not needed at all.
-    gridlines.add(dwg.line(start=_sh(-6,-23.45), end=_sh(6,-23.45), stroke_width='0.1pt'))
-    gridlines.add(dwg.line(start=_sh(-6,23.45), end=_sh(6,23.45), stroke_width='0.1pt'))
+    _horiz_line_at(-23.45, stroke_width='0.1pt')
+    _horiz_line_at(23.45, stroke_width='0.1pt')
 
     # place line-up marks so the cylinder's rotation can compensate
     # for the difference between solar noon and clock noon.
     gridlines.add(dwg.line(start=_sh(adjustment,23.45), end=_sh(adjustment,29), stroke_width='0.2pt'))
     gridlines.add(dwg.line(start=_sh(adjustment,-23.45), end=_sh(adjustment,-29), stroke_width='0.2pt'))
-
 
     # mark off special days, like the beginning of a month, sundays, or
     # an arbitrary grid of days.
@@ -414,7 +498,9 @@ def svg_sundial_precision(diameter, which_half=WINTER_SPRING, sundial_typ=None, 
 
         if day_of_month == 1:
             # mark the first day of the year
-            gridlines.add(dwg.line(start=_sh(-6 + eot/60.0,sun), end=_sh(6 + eot/60.0,sun)))
+            _horiz_line_at(sun,eot_offset=eot)
+            #gridlines.add(dwg.line(start=_sh(-6 + eot/60.0,sun), end=_sh(6 + eot/60.0,sun)))
+
             if which_half:
                 small_labels.add(dwg.text(date.strftime('%b'), 
                                           _sh(-2.5 + eot/60.0,sun-.5)))
@@ -427,13 +513,15 @@ def svg_sundial_precision(diameter, which_half=WINTER_SPRING, sundial_typ=None, 
                                           _sh(2.5 + eot/60.0,sun+1.5)))
         elif mark_sundays and day_of_week == 0:
             # mark the sundays
-            gridlines.add(dwg.line(start=_sh(-6 + eot/60.0,sun), end=_sh(6 + eot/60.0,sun),
-                                   stroke_width="0.1pt",stroke="blue"))
+            _horiz_line_at(sun,eot_offset=eot,stroke_width="0.1pt",stroke="blue")
+            #gridlines.add(dwg.line(start=_sh(-6 + eot/60.0,sun), end=_sh(6 + eot/60.0,sun),
+            #                       stroke_width="0.1pt",stroke="blue"))
         elif mark_every_days and (d % mark_every_days) == 0:
             # mark every mark_every_days number of days with a line.
             # for big charts you can mark each day.
-            gridlines.add(dwg.line(start=_sh(-6 + eot/60.0,sun), end=_sh(6 + eot/60.0,sun),
-                                   stroke_width="0.1pt"))
+            _horiz_line_at(sun,eot_offset=eot,stroke_width="0.1pt")
+            #gridlines.add(dwg.line(start=_sh(-6 + eot/60.0,sun), end=_sh(6 + eot/60.0,sun),
+            #                       stroke_width="0.1pt"))
             
     dwg.add(gridlines)
     dwg.add(labels)
