@@ -582,6 +582,14 @@ if __name__ == "__main__":
                         default=0,
                         help='When using -p, construct a diagram for the half of the year that contains this season. Valid options are spring, summer, fall, winter, or 0 for first half, 1 for second half.',
                         )
+
+    parser.add_argument('--mark-every-days', '-d', metavar='DAYS',
+                        action='store',
+                        default = None,
+                        type=int,
+                        help='Mark every DAYS day on the precision chart, not just every week',
+                        )
+
     parser.add_argument('diameter', metavar='DIAMETER',
                         action='store',
                         type=float,
@@ -634,6 +642,9 @@ if __name__ == "__main__":
 
     sundial_type = CYLINDRICAL
 
+    if args.mark_every_days:
+        print (args.mark_every_days)
+
     if args.type:
         if args.type.lower() == 'inclined':
             sundial_type = INCLINED
@@ -641,7 +652,7 @@ if __name__ == "__main__":
             sundial_type = FLAT
 
     if args.precision:
-        dwg = svg_sundial_precision(diameter,which_half=args.season, sundial_type=sundial_type, latitude=args.latitude, longitude=args.longitude,timezone=args.timezone)
+        dwg = svg_sundial_precision(diameter,which_half=args.season, sundial_type=sundial_type, latitude=args.latitude, longitude=args.longitude,timezone=args.timezone, mark_every_days=args.mark_every_days)
     else:
         dwg = svg_sundial(diameter,sundial_type=sundial_type, latitude=args.latitude, longitude=args.longitude,timezone=args.timezone)
 
