@@ -471,16 +471,11 @@ def svg_sundial_precision(diameter, which_half=WINTER_SPRING, sundial_typ=None, 
                 for m in range(0,60,5):
                     x1 = h+(m+eot_offset)/60.0
                     x2 = h+(m+eot_offset+5)/60.0
-                    if DEBUG_FLAG:
-                        print (x1, x2)
-                        print (_sh(x1, angle),_sh(x2,angle))
                     gridlines.add(dwg.line(start=_sh(x1,angle), end=_sh(x2,angle), **kwargs))
 
     # top and bottom, probably not needed at all.
-    DEBUG_FLAG=True
     _horiz_line_at(-23.45, eot_offset=days[1], stroke_width='0.1pt')
     _horiz_line_at(23.45, eot_offset=days[0], stroke_width='0.1pt')
-    DEBUG_FLAG=False
 
 
     # place line-up marks so the cylinder's rotation can compensate
