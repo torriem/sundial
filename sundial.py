@@ -418,12 +418,12 @@ def svg_sundial_precision(diameter, which_half=WINTER_SPRING, sundial_typ=None, 
     labels.add(dwg.text('DST', _sh(-3.5, 27), text_anchor='middle'))
     labels.add(dwg.text('DST', _sh(3.5, 27), text_anchor='middle'))
 
-    #if sundial_type == INCLINED:
-    #    minhour=-4
-    #    maxhour=6
-    #else:
-    minhour=-6
-    maxhour=7
+    if sundial_type == INCLINED:
+        minhour=-4
+        maxhour=6
+    else:
+        minhour=-6
+        maxhour=7
 
     for h in range(minhour,maxhour):
         hourlabels.add(dwg.text("%d" % (h+12) ,_sh(h,-25),text_anchor="middle"))
@@ -474,8 +474,8 @@ def svg_sundial_precision(diameter, which_half=WINTER_SPRING, sundial_typ=None, 
                     gridlines.add(dwg.line(start=_sh(x1,angle), end=_sh(x2,angle), **kwargs))
 
     # top and bottom, probably not needed at all.
-    _horiz_line_at(-23.45, eot_offset=days[1], stroke_width='0.1pt')
-    _horiz_line_at(23.45, eot_offset=days[0], stroke_width='0.1pt')
+    _horiz_line_at(-23.45, eot_offset=equation_of_time(days[1]), stroke_width='0.1pt')
+    _horiz_line_at(23.45, eot_offset=equation_of_time(days[0]), stroke_width='0.1pt')
 
 
     # place line-up marks so the cylinder's rotation can compensate
@@ -641,9 +641,6 @@ if __name__ == "__main__":
     #    sys.exit(1)
 
     sundial_type = CYLINDRICAL
-
-    if args.mark_every_days:
-        print (args.mark_every_days)
 
     if args.type:
         if args.type.lower() == 'inclined':
