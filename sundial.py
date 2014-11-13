@@ -11,10 +11,13 @@
 
 from __future__ import print_function
 from analemma import equation_of_time, sun_declination, MAX_SUN_DEC
+from matrix_rotate import rotation_matrix
+
 import svgwrite
 from svgwrite import mm
 import math
 import datetime
+import numpy as np
 
 WINTER_SPRING=0
 SUMMER_FALL=1
@@ -110,13 +113,50 @@ def svg_sundial(diameter, sundial_type=None, latitude=None, longitude=None, time
 
         l = diameter / math.cos(math.radians(angle))
         return ( math.tan(math.radians(angle))*diameter, math.tan(math.radians(y))*l)
-    
+
+    def _sh_flat (x,y):
+        def _shadow_vector(time,sunangle):
+            # first create a vector angled according to the angle of the sun on x axis
+            shadow = np.dot(rotation_matrix([1,0,0],math.radians(sunangle)),[0,0,-1])
+            # rotate vector about the y axis for the time (12 hours per 180 degrees)
+            shadow = np.dot(rotation_matrix([0,1,0],math.radians((time-adjustment)/12.0*180-180)),shadow)
+            # Finally rotate it according to the latitude
+            return np.dot(rotation_matrix([1,0,0],math.radians(90-latitude)),shadow)
+
+        s = _shadow_vector(x,y)
+        factor = diameter / abs(s[2]) # scale shadow until it touches the ground
+        s = s * factor
+        return ( s[0], s[1] )
+
+    def _sa_flat (x,y):
+        return _sh_flat(x/60,y)
+        
+    y_offset = 0.5
     if sundial_type == INCLINED:
+        print ("inclined.")
         _sh = _sh_inclined
         _sa = _sa_inclined
 
         width = math.tan(math.radians(75))*diameter*2
         height = math.tan(math.radians(MAX_SUN_DEC))*diameter*3.5
+    
+    elif sundial_type == FLAT:
+        print ("Flat!")
+        _sh = _sh_flat
+        _sa = _sa_flat
+
+        # TODO, fix this up, calculate exactly where to draw the gnomon
+        #width = math.tan(math.radians(75))*diameter*3
+        width = 7*diameter
+        height = 4*diameter
+    
+        y_offset = 0.9 # shift scale such that 80% of y is positive
+        #height = math.tan(math.radians(MAX_SUN_DEC))*diameter*15
+
+        print (_sh(8,23.5))
+        print (_sh(16,23.5))
+        print (_sh(8,-23.5))
+        print (_sh(16,-23.5))
 
     else:
         # default is cylindrical
@@ -129,7 +169,8 @@ def svg_sundial(diameter, sundial_type=None, latitude=None, longitude=None, time
     hw = width / 2
     hh = height / 2
     minx = -hw*1.10
-    miny = -hh*1.25
+    miny = -(height * y_offset)
+    print (miny)
     size = (width*1.25*mm, height*1.25*mm)
     width = width * 1.10
     height = height * 1.25
@@ -141,12 +182,12 @@ def svg_sundial(diameter, sundial_type=None, latitude=None, longitude=None, time
 
     gridlines = dwg.g(id='gridlines', stroke='black', style='stroke-linecap:square', stroke_width='0.5pt')
 
-    hourlabels = gridlines.add(dwg.g(font_size=height/MAX_SUN_DEC *2, 
+    hourlabels = gridlines.add(dwg.g(font_size=width/40, 
                                      font_family='Times New Roman",Georgia,times,Serif',
                                      stroke_width="0.2pt",
                                      ))
-    labels = dwg.g(font_size=height/MAX_SUN_DEC * 1.2, font_family='"Times New Roman",Georgia,times,Serif')
-    small_labels = dwg.g(font_size=height/MAX_SUN_DEC, font_family='"Times New Roman",Georgia,times,Serif')
+    labels = dwg.g(font_size=width/50, font_family='"Times New Roman",Georgia,times,Serif')
+    small_labels = dwg.g(font_size=width/70, font_family='"Times New Roman",Georgia,times,Serif')
 
     labels.add(dwg.text('DST', _sh(-1.5, 27), text_anchor='middle'))
     labels.add(dwg.text('DST', _sh(1.5, 27), text_anchor='middle'))
@@ -169,7 +210,7 @@ def svg_sundial(diameter, sundial_type=None, latitude=None, longitude=None, time
     labels.add(dwg.text('Jun 21', _sh(-2.5,23.0), text_anchor='middle'))
     labels.add(dwg.text('Jun 21', _sh(2.5,23.0), text_anchor='middle'))
   
-    if sundial_type == INCLINED:
+    if sundial_type != CYLINDRICAL:
         minhour=-5
         maxhour=7
     else:
@@ -336,6 +377,7 @@ def svg_sundial_precision(diameter, which_half=WINTER_SPRING, sundial_typ=None, 
 
     mark_every_days = kwargs.get('mark_every_days',None)
     mark_sundays = kwargs.get('mark_sundays',True)
+    latitude = kwargs.get('latitude',0)
 
     if not longitude is None and not timezone is None:
         adjustment=(timezone * 15 - longitude)/15
@@ -377,13 +419,40 @@ def svg_sundial_precision(diameter, which_half=WINTER_SPRING, sundial_typ=None, 
 
         return ( math.tan(math.radians(angle))*diameter, math.tan(math.radians(y))*l)
 
+    def _sh_flat (x,y):
+        def _shadow_vector(time,sunangle):
+            # first create a vector angled according to the angle of the sun on x axis
+            shadow = np.dot(rotation_matrix([1,0,0],math.radians(sunangle)),[0,0,-1])
+            # rotate vector about the y axis for the time (12 hours per 180 degrees)
+            shadow = np.dot(rotation_matrix([0,1,0],math.radians((time-adjustment)/12.0*180-180)),shadow)
+            # Finally rotate it according to the latitude
+            return np.dot(rotation_matrix([1,0,0],math.radians(latitude)),shadow)
+
+        s = _shadow_vector(x,y)
+        factor = diameter / abs(s[2]) # scale shadow until it touches the ground
+        s = s * factor
+        return ( s[0], s[1] )
 
     # customize things based on projection requested.
+    y_offset=0.5
     if sundial_type == INCLINED:
         _sh = _sh_inclined
 
         width = math.tan(math.radians(60))*diameter*2
         height = math.tan(math.radians(MAX_SUN_DEC))*diameter*3.5
+
+    elif sundial_type == FLAT:
+        print ("Flat!")
+        print (latitude)
+        _sh = _sh_flat
+
+        # TODO, fix this up, calculate exactly where to draw the gnomon
+        #width = math.tan(math.radians(75))*diameter*3
+        width = 9*diameter
+        height = 5*diameter
+    
+        y_offset = 0.9 # shift scale such that 80% of y is positive
+        #height = math.tan(math.radians(MAX_SUN_DEC))*diameter*15
 
     else:
         # default is cylindrical
@@ -395,7 +464,8 @@ def svg_sundial_precision(diameter, which_half=WINTER_SPRING, sundial_typ=None, 
     hw = width / 2
     hh = height / 2
     minx = -hw*1.10
-    miny = -hh*1.25
+    #miny = -hh*1.25
+    miny = -(height * y_offset)
     size = (width*1.10*mm, height*1.25*mm)
     width = width * 1.10
     height = height * 1.25
@@ -418,7 +488,7 @@ def svg_sundial_precision(diameter, which_half=WINTER_SPRING, sundial_typ=None, 
     labels.add(dwg.text('DST', _sh(-3.5, 27), text_anchor='middle'))
     labels.add(dwg.text('DST', _sh(3.5, 27), text_anchor='middle'))
 
-    if sundial_type == INCLINED:
+    if sundial_type != CYLINDRICAL:
         minhour=-4
         maxhour=6
     else:
@@ -482,6 +552,12 @@ def svg_sundial_precision(diameter, which_half=WINTER_SPRING, sundial_typ=None, 
     # for the difference between solar noon and clock noon.
     gridlines.add(dwg.line(start=_sh(adjustment,23.45), end=_sh(adjustment,29), stroke_width='0.2pt'))
     gridlines.add(dwg.line(start=_sh(adjustment,-23.45), end=_sh(adjustment,-29), stroke_width='0.2pt'))
+
+    #gridlines.add(dwg.line(start=(0,0),end=(0,diameter/math.tan(math.radians(latitude))), stroke_width='0.2pt'))
+    if sundial_type == FLAT:
+        gridlines.add(dwg.line(start=(-width/50,0),end=(width/50,0), stroke_width='0.2pt'))
+        gridlines.add(dwg.line(start=(0,0),end=(0,diameter), stroke_width='0.2pt'))
+
 
     # mark off special days, like the beginning of a month, sundays, or
     # an arbitrary grid of days.
