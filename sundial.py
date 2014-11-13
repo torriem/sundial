@@ -426,7 +426,7 @@ def svg_sundial_precision(diameter, which_half=WINTER_SPRING, sundial_typ=None, 
             # rotate vector about the y axis for the time (12 hours per 180 degrees)
             shadow = np.dot(rotation_matrix([0,1,0],math.radians((time-adjustment)/12.0*180-180)),shadow)
             # Finally rotate it according to the latitude
-            return np.dot(rotation_matrix([1,0,0],math.radians(latitude)),shadow)
+            return np.dot(rotation_matrix([1,0,0],math.radians(90-latitude)),shadow)
 
         s = _shadow_vector(x,y)
         factor = diameter / abs(s[2]) # scale shadow until it touches the ground
