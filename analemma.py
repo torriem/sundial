@@ -56,6 +56,9 @@ def sun_declination(day_of_year):
     w = (((AVE_RADIAL_VEL*(day_of_year-2))+360/math.pi*0.016713*math.sin(math.radians(AVE_RADIAL_VEL*(day_of_year-2)))))-V
     return math.degrees(math.asin(math.sin(math.radians(w)) * SINE_TILT))
 
+def sun_rise_set(day_of_year, latitude):
+    #print (math.degrees(math.acos(-math.tan(math.radians(latitude)) * math.tan(math.radians(sun_declination(day_of_year))))))
+    return math.degrees(math.acos(-math.tan(math.radians(latitude)) * math.tan(math.radians(sun_declination(day_of_year))))) / 15
 
 if __name__ == '__main__':
     for x in range(1,367):
