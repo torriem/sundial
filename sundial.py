@@ -13,8 +13,17 @@ from __future__ import print_function
 from analemma import equation_of_time, sun_declination, MAX_SUN_DEC, sun_rise_set
 from matrix_rotate import rotation_matrix
 
-import svgwrite
-from svgwrite import mm
+try:
+    import svgwrite
+    from svgwrite import mm
+except ImportError:
+    # if system copy isn't available, try using our local copy
+    import sys
+    import os
+    sys.path.append(os.path.dirname(__file__) + '/local_packages')
+    import svgwrite
+    from svgwrite import mm
+
 import math
 import datetime
 import numpy as np
@@ -420,23 +429,35 @@ def svg_sundial_precision(diameter, which_half=WINTER_SPRING, sundial_typ=None, 
         return ( math.tan(math.radians(angle))*diameter, math.tan(math.radians(y))*l)
 
     def _sh_flat (x,y):
-        def _shadow_vector(time,sunangle):
+        def _shadow_vector(time,sunangle,tip=None):
+
+            if not tip:
+                # hmm, cannot tip more than 10 degrees in y axis because
+                # it causes an svg error. some calculation is way out I guess.
+                #tip=(49.87,-15)
+                tip=(0,0)
+
+
             # first create a vector angled according to the angle of the sun on x axis
             shadow = np.dot(rotation_matrix([1,0,0],math.radians(sunangle)),[0,0,-1])
             # rotate vector about the y axis for the time (12 hours per 180 degrees)
             shadow = np.dot(rotation_matrix([0,1,0],math.radians((time-adjustment)/12.0*180-180)),shadow)
-            # Finally rotate it according to the latitude
-            shadow = np.dot(rotation_matrix([1,0,0],math.radians(latitude)),shadow)
+            # Finally rotate it according to the latitude, adjusting for the x-axis tip
+            # of the surface the chart will be on.  IE a chart inclined at 10 degrees will
+            # make the chart be the same as if it were at the latitude -10 degrees.
+            shadow = np.dot(rotation_matrix([1,0,0],math.radians(latitude-tip[0])),shadow)
 
-            # test: rotate it again about the y axis to simulate tipped surface
-            #shadow = np.dot(rotation_matrix([0,1,0],math.radians(10)),shadow)
-
+            if tip:
+                # rotate about the y axis if the chart surface is tipped in the
+                # y axis direction.
+                shadow = np.dot(rotation_matrix([0,1,0],math.radians(-tip[1])),shadow)
 
             return shadow
 
         s = _shadow_vector(x,y)
-        factor = diameter / abs(s[2]) # scale shadow until it touches the ground
+        factor = diameter / abs(s[2]) # scale shadow until it touches the ground (z axis = 0)
         s = s * factor
+        #return ( s[0], -s[1] ) # to flip chart for vertical
         return ( s[0], s[1] )
 
     # customize things based on projection requested.
@@ -448,8 +469,6 @@ def svg_sundial_precision(diameter, which_half=WINTER_SPRING, sundial_typ=None, 
         height = math.tan(math.radians(MAX_SUN_DEC))*diameter*3.5
 
     elif sundial_type == FLAT:
-        print ("Flat!")
-        print (latitude)
         _sh = _sh_flat
 
         # TODO, fix this up, calculate exactly where to draw the gnomon
@@ -457,7 +476,10 @@ def svg_sundial_precision(diameter, which_half=WINTER_SPRING, sundial_typ=None, 
         width = 9*diameter
         height = 5*diameter
     
+        # todo, this offset needs to be more dynamic, depending on the latitude
+        # also for vertical projections we would change this.
         y_offset = 0.9 # shift scale such that 80% of y is positive
+        #y_offset = 0.1 # shift scale such that 80% of y is positive to flip chart
         #height = math.tan(math.radians(MAX_SUN_DEC))*diameter*15
 
     else:
@@ -467,11 +489,17 @@ def svg_sundial_precision(diameter, which_half=WINTER_SPRING, sundial_typ=None, 
         width = diameter * math.pi / 2
         height = diameter / 2 * math.tan(math.radians(MAX_SUN_DEC)) * 2
 
+
+    # These width numbers are a bit dodgy.
+    # need to look into this and make it more sane.
     hw = width / 2
     hh = height / 2
     minx = -hw*1.10
+    maxx = width*1.10 - -minx
+
     #miny = -hh*1.25
     miny = -(height * y_offset)
+    maxy = height*1.25 - -miny
     size = (width*1.10*mm, height*1.25*mm)
     width = width * 1.10
     height = height * 1.25
@@ -516,8 +544,8 @@ def svg_sundial_precision(diameter, which_half=WINTER_SPRING, sundial_typ=None, 
             (x,y) = eot_table[d]
             x = h + x/60.0
             point = _sh(x,y)
-            if point[0] < minx or point[0]>-minx or \
-               point[1] < miny or point[1]>-miny:
+            if point[0] < minx or point[0]>maxx or \
+               point[1] < miny or point[1]>maxy:
                 continue
 
             points.append( point )
@@ -533,8 +561,8 @@ def svg_sundial_precision(diameter, which_half=WINTER_SPRING, sundial_typ=None, 
                 (x,y) = eot_table[d]
                 x = h + m/60.0 + x/60.0
                 point = _sh(x,y)
-                if point[0] < minx or point[0]>-minx or \
-                   point[1] < miny or point[1]>-miny:
+                if point[0] < minx or point[0]>maxx or \
+                   point[1] < miny or point[1]>maxy:
                     continue
 
                 points.append( point )
@@ -564,8 +592,8 @@ def svg_sundial_precision(diameter, which_half=WINTER_SPRING, sundial_typ=None, 
                     x2 = h+(m+eot_offset+5)/60.0
                     
                     temp_end = _sh(x2,angle)
-                    if temp_end[0] < minx or temp_end[0] > -minx or \
-                       temp_end[1] < miny or temp_end[1] > -miny:
+                    if temp_end[0] < minx or temp_end[0] > maxx or \
+                       temp_end[1] < miny or temp_end[1] > maxy:
                         continue
                     gridlines.add(dwg.line(start=_sh(x1,angle), end=temp_end, **kwargs))
 
@@ -576,8 +604,10 @@ def svg_sundial_precision(diameter, which_half=WINTER_SPRING, sundial_typ=None, 
 
     # place line-up marks so the cylinder's rotation can compensate
     # for the difference between solar noon and clock noon.
-    gridlines.add(dwg.line(start=_sh(adjustment,23.45), end=_sh(adjustment,29), stroke_width='0.2pt'))
-    gridlines.add(dwg.line(start=_sh(adjustment,-23.45), end=_sh(adjustment,-29), stroke_width='0.2pt'))
+    if sundial_type == CYLINDRICAL:
+        gridlines.add(dwg.line(start=_sh(adjustment,23.45), end=_sh(adjustment,29), stroke_width='0.2pt'))
+        gridlines.add(dwg.line(start=_sh(adjustment,-23.45), end=_sh(adjustment,-29), stroke_width='0.2pt'))
+        # Other charts have this compensation built in
 
     if sundial_type == FLAT:
         # mark the place and length of the gnomon
