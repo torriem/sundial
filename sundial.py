@@ -375,6 +375,8 @@ def svg_sundial_precision(diameter, which_half=WINTER_SPRING, sundial_typ=None, 
 
     """
 
+    tip = kwargs.get('tip',None)
+    
     year = datetime.datetime.now().year
 
     if which_half:
@@ -429,14 +431,7 @@ def svg_sundial_precision(diameter, which_half=WINTER_SPRING, sundial_typ=None, 
         return ( math.tan(math.radians(angle))*diameter, math.tan(math.radians(y))*l)
 
     def _sh_flat (x,y):
-        def _shadow_vector(time,sunangle,tip=None):
-
-            if not tip:
-                # hmm, cannot tip more than 10 degrees in y axis because
-                # it causes an svg error. some calculation is way out I guess.
-                #tip=(49.87,-15)
-                tip=(0,0)
-
+        def _shadow_vector(time,sunangle):
 
             # first create a vector angled according to the angle of the sun on x axis
             shadow = np.dot(rotation_matrix([1,0,0],math.radians(sunangle)),[0,0,-1])
@@ -445,9 +440,11 @@ def svg_sundial_precision(diameter, which_half=WINTER_SPRING, sundial_typ=None, 
             # Finally rotate it according to the latitude, adjusting for the x-axis tip
             # of the surface the chart will be on.  IE a chart inclined at 10 degrees will
             # make the chart be the same as if it were at the latitude -10 degrees.
-            shadow = np.dot(rotation_matrix([1,0,0],math.radians(latitude-tip[0])),shadow)
+            shadow = np.dot(rotation_matrix([1,0,0],math.radians(latitude)),shadow)
 
             if tip:
+                
+                shadow = np.dot(rotation_matrix([1,0,0],math.radians(-tip[0])),shadow)
                 # rotate about the y axis if the chart surface is tipped in the
                 # y axis direction.
                 shadow = np.dot(rotation_matrix([0,1,0],math.radians(-tip[1])),shadow)
@@ -675,6 +672,16 @@ if __name__ == "__main__":
     import sys
     import time
 
+    def rotate_tuple(s):
+        try:
+            parts = s.split(',')
+            if len(parts) !=2: raise ValueError
+            x,y = map(float, parts)
+            return x,y
+        except ValueError:
+            raise argparse.ArgumentTypeError("rotation must be \"x,y\" where x and y are numbers")
+
+
     parser = argparse.ArgumentParser(description="Generate an svg sundial diagram for a half cylinder of a given diameter.  Unless specified, the default chart is intended for a circular half pipe type of sundial.")
 
     parser.add_argument('-m', 
@@ -715,6 +722,12 @@ if __name__ == "__main__":
                         help = 'Specify which projection to generate. One of flat, inclined, or cylindrical.  Default is cylindrical.  A flat chart requires that you also specify the latitude arguement.',
                         )
 
+    parser.add_argument('--rotate', '-r', metavar = 'X_Y',
+                        action='store',
+                        type=rotate_tuple,
+                        help = 'When projecting flat, rotate projection from flat by tuple x,y'
+                        )
+
     parser.add_argument('--season', '-s', metavar='SEASON',
                         action='store',
                         default=0,
@@ -736,8 +749,8 @@ if __name__ == "__main__":
                         )
 
     args = parser.parse_args()
-
     if not args.diameter:
+
         diameter = 6 * 25.4 #mm/inch
     else:
         diameter = args.diameter
@@ -787,7 +800,7 @@ if __name__ == "__main__":
             sundial_type = FLAT
 
     if args.precision:
-        dwg = svg_sundial_precision(diameter,which_half=args.season, sundial_type=sundial_type, latitude=args.latitude, longitude=args.longitude,timezone=args.timezone, mark_every_days=args.mark_every_days)
+        dwg = svg_sundial_precision(diameter,which_half=args.season, sundial_type=sundial_type, latitude=args.latitude, longitude=args.longitude,timezone=args.timezone, mark_every_days=args.mark_every_days, tip = args.rotate)
     else:
         dwg = svg_sundial(diameter,sundial_type=sundial_type, latitude=args.latitude, longitude=args.longitude,timezone=args.timezone)
 
