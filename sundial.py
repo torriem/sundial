@@ -9,7 +9,10 @@
     http://gplv3.fsf.org/
 """
 
+# Python 3.3 compatibility
 from __future__ import print_function
+from six.moves import xrange
+
 from analemma import equation_of_time, sun_declination, MAX_SUN_DEC, sun_rise_set
 from matrix_rotate import rotation_matrix
 
@@ -37,13 +40,12 @@ FLAT=2
 VERTICAL=3
 
 """
-
-
-
     Notes: there is what appears to be some redundancy of code here.  Each of the
     sundial types requires similar convenience functions.  But the convenience functions
     require local variables defined in these sundial functions, so they are defined
     as nested functions.
+
+    TODO: make one generator handle different types in one code base
 
 """
 
@@ -376,6 +378,7 @@ def svg_sundial_precision(diameter, which_half=WINTER_SPRING, sundial_typ=None, 
     """
 
     tip = kwargs.get('tip',None)
+    time24 = kwargs.get('time24',False)
     
     year = datetime.datetime.now().year
 
@@ -463,8 +466,8 @@ def svg_sundial_precision(diameter, which_half=WINTER_SPRING, sundial_typ=None, 
 
         factor = diameter / s[2] # scale shadow until it touches the ground (z axis = 0)
         s = s * factor
-        #return ( s[0], -s[1] ) # to flip chart for vertical
-        return ( s[0], s[1] )
+        #return ( -s[0], -s[1] ) # Make S up, or ground up
+        return ( s[0],s[1] ) # Make N up, or Sky up.
 
     # customize things based on projection requested.
     y_offset=0.5
@@ -484,9 +487,15 @@ def svg_sundial_precision(diameter, which_half=WINTER_SPRING, sundial_typ=None, 
     
         # todo, this offset needs to be more dynamic, depending on the latitude
         # also for vertical projections we would change this.
-        y_offset = 0.9 # shift scale such that 80% of y is positive
+        y_offset = 0.1 # shift scale such that 80% of y is positive
         #y_offset = 0.1 # shift scale such that 80% of y is positive to flip chart
         #height = math.tan(math.radians(MAX_SUN_DEC))*diameter*15
+
+        print (_sh(0,0), height)
+        y_offset = _sh(0,0)[1]/height
+        if y_offset < 0: y_offset += 1
+        print (y_offset)
+        
 
     else:
         # default is cylindrical
@@ -651,10 +660,17 @@ def svg_sundial_precision(diameter, which_half=WINTER_SPRING, sundial_typ=None, 
     for h in range(minhour,maxhour):
         hourlabel_pos = _sh(h-adjustment,-25)
         if hourlabel_pos: 
-            hourlabels.add(dwg.text("%d" % (( h+12 + hours_adjustment) % 24) , hourlabel_pos,text_anchor="middle"))
+            hour = (h + 12 + hours_adjustment) % 24
+            if hour == 0: hour = 24
+            if not time24 and hour > 12: hour -= 12
+            hourlabels.add(dwg.text("%d" % (hour), hourlabel_pos, text_anchor="middle"))
+
         hourlabel_pos = _sh(h-adjustment,27)
         if hourlabel_pos: 
-            hourlabels.add(dwg.text("%d" % ((h +13 + hours_adjustment) % 24) ,hourlabel_pos,text_anchor="middle"))
+            hour = (h + 13 + hours_adjustment) % 24
+            if hour == 0: hour = 24
+            if not time24 and hour > 12: hour -= 12
+            hourlabels.add(dwg.text("%d" % (hour), hourlabel_pos, text_anchor="middle"))
 
         # calculate the hour lines, adjusted for the equation of time.
         points = []
