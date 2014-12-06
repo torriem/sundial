@@ -395,6 +395,8 @@ def svg_sundial_precision(diameter, which_half=WINTER_SPRING, sundial_typ=None, 
     else:   
         adjustment=0
 
+    print (adjustment)
+
     eot_table = {}
     for d in xrange(-10,377):
         x = equation_of_time(d)
@@ -436,7 +438,7 @@ def svg_sundial_precision(diameter, which_half=WINTER_SPRING, sundial_typ=None, 
             # first create a vector angled according to the angle of the sun on x axis
             shadow = np.dot(rotation_matrix([1,0,0],math.radians(sunangle)),[0,0,-1])
             # rotate vector about the y axis for the time (12 hours per 180 degrees)
-            shadow = np.dot(rotation_matrix([0,1,0],math.radians((time-adjustment)/12.0*180-180)),shadow)
+            shadow = np.dot(rotation_matrix([0,1,0],math.radians((time-adjustment)/24.0*360-180)),shadow)
             # Finally rotate it according to the latitude, adjusting for the x-axis tip
             # of the surface the chart will be on.  IE a chart inclined at 10 degrees will
             # make the chart be the same as if it were at the latitude -10 degrees.
@@ -452,7 +454,11 @@ def svg_sundial_precision(diameter, which_half=WINTER_SPRING, sundial_typ=None, 
             return shadow
 
         s = _shadow_vector(x,y)
-        factor = diameter / abs(s[2]) # scale shadow until it touches the ground (z axis = 0)
+        # How can we tell if the vector actually hits the plane.
+        if not s[2] > 0: 
+           return None 
+
+        factor = diameter / s[2] # scale shadow until it touches the ground (z axis = 0)
         s = s * factor
         #return ( s[0], -s[1] ) # to flip chart for vertical
         return ( s[0], s[1] )
@@ -514,14 +520,16 @@ def svg_sundial_precision(diameter, which_half=WINTER_SPRING, sundial_typ=None, 
     labels = dwg.g(font_size=width/12.0/6.0, font_family='"Times New Roman",Georgia,times,Serif')
     small_labels = dwg.g(font_size=width/12.0/8.0, font_family='"Times New Roman",Georgia,times,Serif')
 
+    """
     labels.add(dwg.text('DST', _sh(-1.5, 27), text_anchor='middle'))
     labels.add(dwg.text('DST', _sh(1.5, 27), text_anchor='middle'))
     labels.add(dwg.text('DST', _sh(-3.5, 27), text_anchor='middle'))
     labels.add(dwg.text('DST', _sh(3.5, 27), text_anchor='middle'))
+    """
 
     if sundial_type != CYLINDRICAL:
-        minhour=-4
-        maxhour=6
+        minhour=0
+        maxhour=23
     else:
         minhour=-6
         maxhour=7
@@ -529,10 +537,19 @@ def svg_sundial_precision(diameter, which_half=WINTER_SPRING, sundial_typ=None, 
     # TODO, what if minhour or maxhour wraps around (say for doing a sundial
     # that reports time in another time zone.  Correct for this.
 
-    for h in range(minhour+int(adjustment),maxhour+int(adjustment)):
-        hourlabels.add(dwg.text("%d" % (h+12) ,_sh(h,-25),text_anchor="middle"))
-        hourlabels.add(dwg.text("%d" % (h+13) ,_sh(h,27),text_anchor="middle"))
+    # start in the center of the chart and go out in either direction.  In other words,
+    # the hour mark 12 + adjustment is center?
+    bare_adjustment = (adjustment - int(adjustment))
 
+    print ((minhour+int(adjustment)) % 24,(maxhour+int(adjustment)) % 24)
+    for h in range((minhour+int(adjustment)) % 24,(maxhour+int(adjustment)) % 24):
+        print (h)
+        hourlabel_pos = _sh(h,-25)
+        if hourlabel_pos: hourlabels.add(dwg.text("%d" % ((h+12) % 24) , hourlabel_pos,text_anchor="middle"))
+        hourlabel_pos = _sh(h,27)
+        if hourlabel_pos: hourlabels.add(dwg.text("%d" % ((h+13) % 24) ,hourlabel_pos,text_anchor="middle"))
+
+        """
         # calculate the hour lines, adjusted for the equation of time.
         points = []
         for d in xrange(*days):
@@ -541,7 +558,7 @@ def svg_sundial_precision(diameter, which_half=WINTER_SPRING, sundial_typ=None, 
             (x,y) = eot_table[d]
             x = h + x/60.0
             point = _sh(x,y)
-            if point[0] < minx or point[0]>maxx or \
+            if not point or point[0] < minx or point[0]>maxx or \
                point[1] < miny or point[1]>maxy:
                 continue
 
@@ -558,7 +575,7 @@ def svg_sundial_precision(diameter, which_half=WINTER_SPRING, sundial_typ=None, 
                 (x,y) = eot_table[d]
                 x = h + m/60.0 + x/60.0
                 point = _sh(x,y)
-                if point[0] < minx or point[0]>maxx or \
+                if not point or point[0] < minx or point[0]>maxx or \
                    point[1] < miny or point[1]>maxy:
                     continue
 
@@ -566,6 +583,7 @@ def svg_sundial_precision(diameter, which_half=WINTER_SPRING, sundial_typ=None, 
 
             gridlines.add(dwg.polyline(points, fill='none',
                                    stroke_width='0.1pt'))
+        """
 
     # convenience closure function to project the horizontal lines onto the surface
     # according to our type (cylinder, flat, inclined, etc).
@@ -583,16 +601,19 @@ def svg_sundial_precision(diameter, which_half=WINTER_SPRING, sundial_typ=None, 
             gridlines.add(dwg.line(start=_sh(-6+eot_offset/60,angle), end=_sh(6+eot_offset/60,angle), **kwargs))
         else:
             
-            for h in range(minhour, maxhour-1):
-                for m in range(0,60,5):
-                    x1 = h+(m+eot_offset)/60.0
-                    x2 = h+(m+eot_offset+5)/60.0
+            for h in range(0, 24*60, 5):
+                x1 = (h + eot_offset) /  60.0
+                x2 = (h + eot_offset + 5) / 60.0
                     
-                    temp_end = _sh(x2,angle)
-                    if temp_end[0] < minx or temp_end[0] > maxx or \
-                       temp_end[1] < miny or temp_end[1] > maxy:
+                start = _sh(x1,angle)
+                end = _sh(x2,angle)
+                if start and end:
+                    if start[0] < minx or start[0] > maxx or \
+                       end[0] < minx or end[0] > maxx:
                         continue
-                    gridlines.add(dwg.line(start=_sh(x1,angle), end=temp_end, **kwargs))
+                    gridlines.add(dwg.line(start=start, end=end, **kwargs))
+                #gridlines.add(dwg.line(start=_sh(-x1,angle), end=_sh(-x2,angle), **kwargs))
+
 
     # top and bottom, probably not needed at all.
     _horiz_line_at(-23.45, eot_offset=equation_of_time(days[1]), stroke_width='0.1pt')
@@ -611,7 +632,6 @@ def svg_sundial_precision(diameter, which_half=WINTER_SPRING, sundial_typ=None, 
         gridlines.add(dwg.line(start=(-width/50,0),end=(width/50,0), stroke_width='0.2pt'))
         gridlines.add(dwg.line(start=(0,0),end=(0,diameter), stroke_width='0.2pt'))
 
-
     # mark off special days, like the beginning of a month, sundays, or
     # an arbitrary grid of days.
     for d in xrange(*days):
@@ -626,7 +646,7 @@ def svg_sundial_precision(diameter, which_half=WINTER_SPRING, sundial_typ=None, 
             # TODO, what if minhour or maxhour wraps around (say for doing a sundial
             # that reports time in another time zone.  Correct for this.
 
-
+    
         if d == 0: continue
         if d<1:
             date = datetime.datetime.strptime("%d %d" % (year-1,d+366), '%Y %j', )
@@ -658,7 +678,6 @@ def svg_sundial_precision(diameter, which_half=WINTER_SPRING, sundial_typ=None, 
             # mark every mark_every_days number of days with a line.
             # for big charts you can mark each day.
             _horiz_line_at(sun,eot_offset=eot,stroke_width="0.1pt")
-            
     dwg.add(gridlines)
     dwg.add(labels)
     dwg.add(small_labels)
