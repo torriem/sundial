@@ -43,13 +43,13 @@ if __name__ == '__main__':
 
         
 
-    print convert(0,8)
-    print convert(0,16)
-    print convert(23.4,8)
-    print convert(23.4,16)
-    print convert(-23.4,8)
-    print convert(-23.4,16)
-    print convert(23.4,12)
-    print convert(0,12)
-    print convert(-23.4,12)
+    print (convert(0,8))
+    print (convert(0,16))
+    print (convert(23.4,8))
+    print (convert(23.4,16))
+    print (convert(-23.4,8))
+    print (convert(-23.4,16))
+    print (convert(23.4,12))
+    print (convert(0,12))
+    print (convert(-23.4,12))
 
