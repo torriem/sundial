@@ -401,7 +401,7 @@ def svg_sundial_precision(diameter, which_half=WINTER_SPRING, sundial_typ=None, 
         adjustment=0
         hours_adjustment = 0
 
-    print (adjustment)
+    #print (adjustment)
 
     eot_table = {}
     for d in xrange(-10,377):
@@ -491,9 +491,19 @@ def svg_sundial_precision(diameter, which_half=WINTER_SPRING, sundial_typ=None, 
         #y_offset = 0.1 # shift scale such that 80% of y is positive to flip chart
         #height = math.tan(math.radians(MAX_SUN_DEC))*diameter*15
 
-        print (_sh(0,0), height)
-        y_offset = _sh(0,0)[1]/height
-        if y_offset < 0: y_offset += 1
+        top = _sh(0,-23.45)[1]
+        bottom = _sh(0,23.45)[1]
+        center = _sh(0,0)[1]
+        if top > bottom:
+            middle = (top-bottom)/2
+        else:
+            middle = (bottom - top)/2
+
+        #print (bottom, middle, top, height)
+
+        y_offset =  0.5 - (middle/height)
+
+        #y_offset = 0.9
         print (y_offset)
         
 
@@ -513,8 +523,9 @@ def svg_sundial_precision(diameter, which_half=WINTER_SPRING, sundial_typ=None, 
     maxx = width*1.10 - -minx
 
     #miny = -hh*1.25
-    miny = -(height * y_offset)
+    miny = -(height * 1.25 * y_offset)
     maxy = height*1.25 - -miny
+
     size = (width*1.10*mm, height*1.25*mm)
     width = width * 1.10
     height = height * 1.25
@@ -525,10 +536,11 @@ def svg_sundial_precision(diameter, which_half=WINTER_SPRING, sundial_typ=None, 
 
     gridlines = dwg.g(id='gridlines', stroke='black', style='stroke-linecap:square', stroke_width='0.5pt')
 
-    hourlabels = gridlines.add(dwg.g(font_size=width/12.0/4.0, 
-                                     font_family='Times New Roman,Georgia,times,Serif',
-                                     stroke_width='0.2pt'
+    hourlabels = gridlines.add(dwg.g(font_size=width/12.0/6.0, 
+                                     font_family='Arial,sans serif',
+                                     font_weight='bold',
                                      ))
+                                     #stroke_width='0.2pt'
     labels = dwg.g(font_size=width/12.0/6.0, font_family='"Times New Roman",Georgia,times,Serif')
     small_labels = dwg.g(font_size=width/12.0/8.0, font_family='"Times New Roman",Georgia,times,Serif')
 
@@ -598,7 +610,7 @@ def svg_sundial_precision(diameter, which_half=WINTER_SPRING, sundial_typ=None, 
     minhour, maxhour = _horiz_line_at(23.45, eot_offset=equation_of_time(days[0]), stroke_width='0.1pt')
     find_hours_flag = False
     maxhour += 1
-    print (minhour, maxhour)
+    #print (minhour, maxhour)
 
 
     # place line-up marks so the cylinder's rotation can compensate
@@ -635,14 +647,14 @@ def svg_sundial_precision(diameter, which_half=WINTER_SPRING, sundial_typ=None, 
 
             if which_half:
                 small_labels.add(dwg.text(date.strftime('%b'), 
-                                          _sh(-2.5 + eot/60.0,sun-.5)))
+                                          _sh(-2.5+ adjustment + eot/60.0,sun-.5)))
                 small_labels.add(dwg.text(date.strftime('%b'), 
-                                          _sh(2.5 + eot/60.0,sun-.5)))
+                                          _sh(2.5 + adjustment + eot/60.0,sun-.5)))
             else:
                 small_labels.add(dwg.text(date.strftime('%b'), 
-                                          _sh(-2.5 + eot/60.0,sun+1.5)))
+                                          _sh(-2.5 + adjustment + eot/60.0,sun+1.5)))
                 small_labels.add(dwg.text(date.strftime('%b'), 
-                                          _sh(2.5 + eot/60.0,sun+1.5)))
+                                          _sh(2.5 + adjustment + eot/60.0,sun+1.5)))
         elif mark_sundays and day_of_week == 0:
             # mark the sundays
             _horiz_line_at(sun,eot_offset=eot,stroke_width="0.1pt",stroke="blue")
@@ -662,8 +674,16 @@ def svg_sundial_precision(diameter, which_half=WINTER_SPRING, sundial_typ=None, 
         if hourlabel_pos: 
             hour = (h + 12 + hours_adjustment) % 24
             if hour == 0: hour = 24
-            if not time24 and hour > 12: hour -= 12
+            #if not time24:
+            #    if hour > 12: 
+            #        hour -= 12
+            #        hourlabels.add(dwg.text("%d pm" % (hour), hourlabel_pos, text_anchor="middle"))
+            #    else:
+            #        hourlabels.add(dwg.text("%d am" % (hour), hourlabel_pos, text_anchor="middle"))
+            if not time24 and hour > 12: 
+                hour -= 12
             hourlabels.add(dwg.text("%d" % (hour), hourlabel_pos, text_anchor="middle"))
+
 
         hourlabel_pos = _sh(h-adjustment,27)
         if hourlabel_pos: 
