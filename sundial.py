@@ -14,7 +14,7 @@ from __future__ import print_function
 from six.moves import xrange
 
 from analemma import equation_of_time, sun_declination, MAX_SUN_DEC, sun_rise_set
-from matrix_rotate import rotation_matrix
+import vector
 
 try:
     import svgwrite
@@ -38,6 +38,9 @@ CYLINDRICAL=0
 INCLINED=1
 FLAT=2
 VERTICAL=3
+
+SMALLEST_TIME = 10 # smallest date line segments in minutes
+SMALLEST_DATE = 4 # smallest unit of each hour line segment in days
 
 """
     Notes: there is what appears to be some redundancy of code here.  Each of the
@@ -126,6 +129,7 @@ def svg_sundial(diameter, sundial_type=None, latitude=None, longitude=None, time
         return ( math.tan(math.radians(angle))*diameter, math.tan(math.radians(y))*l)
 
     def _sh_flat (x,y):
+        """
         def _shadow_vector(time,sunangle):
             # first create a vector angled according to the angle of the sun on x axis
             shadow = np.dot(rotation_matrix([1,0,0],math.radians(sunangle)),[0,0,-1])
@@ -135,6 +139,19 @@ def svg_sundial(diameter, sundial_type=None, latitude=None, longitude=None, time
             return np.dot(rotation_matrix([1,0,0],math.radians(90-latitude)),shadow)
 
         s = _shadow_vector(x,y)
+        """
+        # first create vector angled from the sun straight overhead at 
+        # declination specified by y, as if we were at the equator
+        shadow = vector.rotate([0,0,-1], y, [1,0,0] )
+
+        # rotate the vector about the y axis, 15 degrees for each hour, where
+        # hour 0 is straight overhead (solar noon), but adjust hour for
+        # longitude.
+        shadow = vector.rotate(shadow, (time-adjustment)/12.0*180-180, [0,1,0])
+
+        # Finally rotate it according to latitude
+        shadow = vector.rotate(shadow, latitude, [1,0,0])
+
         factor = diameter / abs(s[2]) # scale shadow until it touches the ground
         s = s * factor
         return ( s[0], s[1] )
@@ -384,7 +401,7 @@ def svg_sundial_precision(diameter, which_half=WINTER_SPRING, sundial_typ=None, 
 
     if which_half:
         # summer and fall
-        days=(174,357)
+        days= (174,357)
     else:
         # winter and spring
         days = (-9,174)
@@ -439,35 +456,36 @@ def svg_sundial_precision(diameter, which_half=WINTER_SPRING, sundial_typ=None, 
         return ( math.tan(math.radians(angle))*diameter, math.tan(math.radians(y))*l)
 
     def _sh_flat (x,y):
-        def _shadow_vector(time,sunangle):
+        # first create vector angled from the sun straight overhead at 
+        # declination specified by y, as if we were at the equator
+        shadow = vector.rotate([0,0,-1], y, vector.ROTATE_X )
 
-            # first create a vector angled according to the angle of the sun on x axis
-            shadow = np.dot(rotation_matrix([1,0,0],math.radians(sunangle)),[0,0,-1])
-            # rotate vector about the y axis for the time (12 hours per 180 degrees)
-            shadow = np.dot(rotation_matrix([0,1,0],math.radians((time)/24.0*360-180)),shadow)
-            # Finally rotate it according to the latitude, adjusting for the x-axis tip
-            # of the surface the chart will be on.  IE a chart inclined at 10 degrees will
-            # make the chart be the same as if it were at the latitude -10 degrees.
-            shadow = np.dot(rotation_matrix([1,0,0],math.radians(latitude)),shadow)
+        # rotate the vector about the y axis, 15 degrees for each hour, where
+        # hour 0 is straight overhead (solar noon). No adjustments for longitude
+        # or equation of time are made
+        shadow = vector.rotate(shadow, x/24.0*360-180, vector.ROTATE_Y)
 
-            if tip:
-                
-                shadow = np.dot(rotation_matrix([1,0,0],math.radians(-tip[0])),shadow)
-                # rotate about the y axis if the chart surface is tipped in the
-                # y axis direction.
-                shadow = np.dot(rotation_matrix([0,1,0],math.radians(-tip[1])),shadow)
+        # Finally rotate it according to latitude
+        #print ("before: ",shadow)
+        shadow = vector.rotate(shadow, latitude, vector.ROTATE_X)
+        #print ("after:" ,shadow)
 
-            return shadow
+        if tip:
+            # rotate about the x axis if the sundial is to be tipped in the
+            # x axis (say for vertical display)
+            shadow = vector.rotate(shadow, -tip[0],vector.ROTATE_X)
+            # rotate about the y axis if the chart surface is tipped in the
+            # y axis direction, say for an east-facing chart
+            shadow = vector.rotate(shadow, -tip[1],vector.ROTATE_Y)
 
-        s = _shadow_vector(x,y)
         # How can we tell if the vector actually hits the plane.
-        if not s[2] > 0: 
-           return None 
+        if not shadow[2] > 0: 
+            return None # no intersection with chart
 
-        factor = diameter / s[2] # scale shadow until it touches the ground (z axis = 0)
-        s = s * factor
+        factor = diameter / shadow[2] # scale shadow until it touches the ground (z axis = 0)
+        shadow = shadow * factor
         #return ( -s[0], -s[1] ) # Make S up, or ground up
-        return ( s[0],s[1] ) # Make N up, or Sky up.
+        return ( shadow[0],shadow[1] ) # Make N up, or Sky up.
 
     # customize things based on projection requested.
     y_offset=0.5
@@ -494,12 +512,15 @@ def svg_sundial_precision(diameter, which_half=WINTER_SPRING, sundial_typ=None, 
         top = _sh(0,-23.45)[1]
         bottom = _sh(0,23.45)[1]
         center = _sh(0,0)[1]
+
+        # Code is still broken here! stupid brain can't figure out how to
+        # center the chart!
         if top > bottom:
             middle = (top-bottom)/2
         else:
             middle = (bottom - top)/2
 
-        #print (bottom, middle, top, height)
+        print (bottom, middle, top, height)
 
         y_offset =  0.5 - (middle/height)
 
@@ -585,22 +606,26 @@ def svg_sundial_precision(diameter, which_half=WINTER_SPRING, sundial_typ=None, 
                 _minhour = minhour
                 _maxhour = maxhour
 
-            for h in range(_minhour*60, _maxhour*60, 5):
+            points = []
+            for h in range(_minhour*60, _maxhour*60, SMALLEST_TIME):
                 x1 = (h + eot_offset) /  60.0
                 x2 = (h + eot_offset + 5) / 60.0
                     
-                start = _sh(x1,angle)
-                end = _sh(x2,angle)
-                if start and end:
-                    if start[0] < minx or start[0] > maxx or \
-                       end[0] < minx or end[0] > maxx:
+                point = _sh(x1,angle)
+                #end = _sh(x2,angle)
+                if point:
+                    if point[0] < minx or point[0] > maxx:
+                        if points:
+                            gridlines.add(dwg.polyline(points, fill = 'none', **kwargs))
+                            points = []
                         continue
-                    gridlines.add(dwg.line(start=start, end=end, **kwargs))
+                    points.append(point)
 
                     if find_hours_flag:
                         if (h/60.0) > new_max: new_max = int(h/60)
                         if (h/60.0) < new_min: new_min = int(h/60)
-                #gridlines.add(dwg.line(start=_sh(-x1,angle), end=_sh(-x2,angle), **kwargs))
+            if points:
+                gridlines.add(dwg.polyline(points, fill = 'none', **kwargs))
             if find_hours_flag:
                 return (new_min, new_max)
 
@@ -694,7 +719,7 @@ def svg_sundial_precision(diameter, which_half=WINTER_SPRING, sundial_typ=None, 
 
         # calculate the hour lines, adjusted for the equation of time.
         points = []
-        for d in xrange(*days):
+        for d in xrange(days[0], days[1], SMALLEST_DATE):
             if d == 0: continue # not sure if this is correct, but 0 overlaps with 366
             (x,y) = eot_table[d]
 
@@ -717,7 +742,7 @@ def svg_sundial_precision(diameter, which_half=WINTER_SPRING, sundial_typ=None, 
         # mark off the 15 minute intervals between hours
         for m in range(15,60,15):
             points = []
-            for d in xrange(*days):
+            for d in xrange(days[0], days[1], SMALLEST_DATE):
                 (x,y) = eot_table[d]
                 x = h-adjustment + m/60.0 + x/60.0
                 point = _sh(x,y)
