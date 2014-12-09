@@ -12,27 +12,6 @@ ROTATE_Y = numpy.array([0,1,0], dtype=numpy.float64, copy=False)
 cache_x = {}
 cache_y = {}
 
-def unit_vector(data, axis=None, out=None):
-    """Return ndarray normalized by length, i.e. Euclidean norm, along axis.
-    """
-    if out is None:
-        data = numpy.array(data, dtype=numpy.float64, copy=True)
-        if data.ndim == 1:
-            data /= math.sqrt(numpy.dot(data, data))
-            return data
-    else:
-        if out is not data:
-            out[:] = numpy.array(data, copy=False)
-        data = out
-    length = numpy.atleast_1d(numpy.sum(data*data, axis))
-    numpy.sqrt(length, length)
-    if axis is not None:
-        length = numpy.expand_dims(length, axis)
-    data /= length
-    if out is None:
-        return data
-
-
 def rotation_matrix(direction, angle):
     sina = math.sin(angle)
     cosa = math.cos(angle)
@@ -44,7 +23,19 @@ def rotation_matrix(direction, angle):
     if direction is ROTATE_Y and angle in cache_y:
         return cache_y[angle]
 
-    _direction = copy.copy(direction) # necessary?
+    # copy the vector because we want to preserve the identities
+    # of ROTATE_X and ROTATE_Y and this code would modify those
+    # arrays.
+
+    #_direction = numpy.empty_like(direction)
+    #_direction[:] = direction
+    #numpy.copyto(_direction, direction)
+
+    #_direction = copy.copy(direction) # necessary?
+
+    # This seems fastest
+    _direction = numpy.array(direction)
+
     R = numpy.diag([cosa, cosa, cosa])
     R += numpy.outer(_direction, _direction) * (1.0 - cosa)
     _direction *= sina
@@ -53,10 +44,18 @@ def rotation_matrix(direction, angle):
                       [-_direction[1], _direction[0],  0.0]])
 
     # cache matrix for future use
+    # for some reason caching the opposite rotation here also does
+    # not speed things up.
     if direction is ROTATE_X:
         cache_x[angle] = R
+        cache_x[-angle] = numpy.array(R)
+        cache_x[-angle][1][2] = -cache_x[-angle][1][2]
+        cache_x[-angle][2][1] = -cache_x[-angle][2][1]
     if direction is ROTATE_Y:
         cache_y[angle] = R
+        cache_y[-angle] = numpy.array(R)
+        cache_y[-angle][0][2] = -cache_y[-angle][0][2]
+        cache_y[-angle][2][0] = -cache_y[-angle][2][0]
     return R
 
 def rotate(vector, angle, rotation):
@@ -79,3 +78,18 @@ def rotate(vector, angle, rotation):
     return numpy.dot(rotation,vector)
     
 
+if __name__ == "__main__":
+    a = rotation_matrix(ROTATE_X,-30)
+
+    print (a)
+    a[1][2] = -a[1][2]
+    a[2][1] = -a[2][1]
+    print (a)
+    print (rotation_matrix(ROTATE_X,30))
+    print ('---------')
+    b = rotation_matrix(ROTATE_Y,-30)
+    print (b)
+    b[0][2] = -b[0][2]
+    b[2][0] = -b[2][0]
+    print (b)
+    print (rotation_matrix(ROTATE_Y,30))

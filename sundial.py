@@ -395,7 +395,7 @@ def svg_sundial_precision(diameter, which_half=WINTER_SPRING, sundial_typ=None, 
     """
 
     tip = kwargs.get('tip',None)
-    time24 = kwargs.get('time24',False)
+    time24 = kwargs.get('time24',True)
     
     year = datetime.datetime.now().year
 
@@ -509,16 +509,18 @@ def svg_sundial_precision(diameter, which_half=WINTER_SPRING, sundial_typ=None, 
         #y_offset = 0.1 # shift scale such that 80% of y is positive to flip chart
         #height = math.tan(math.radians(MAX_SUN_DEC))*diameter*15
 
-        top = _sh(0,-23.45)[1]
-        bottom = _sh(0,23.45)[1]
-        center = _sh(0,0)[1]
+        center_hour = 0 + tip[1]/15
+        top = _sh(center_hour,-23.45)[1]
+        bottom = _sh(center_hour,23.45)[1]
+        center = _sh(center_hour,0)[1]
 
         # Code is still broken here! stupid brain can't figure out how to
         # center the chart!
-        if top > bottom:
-            middle = (top-bottom)/2
-        else:
-            middle = (bottom - top)/2
+        #if top > bottom:
+        middle = (top+bottom)/2
+        #else:
+        #    middle = (bottom - top)/2
+        print (top+bottom)
 
         print (bottom, middle, top, height)
 
