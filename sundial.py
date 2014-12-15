@@ -15,6 +15,7 @@ from six.moves import xrange
 
 from analemma import equation_of_time, sun_declination, MAX_SUN_DEC, sun_rise_set
 import vector
+import dateline
 
 try:
     import svgwrite
@@ -37,8 +38,96 @@ SUMMER_FALL=1
 CYLINDRICAL=0
 INCLINED=1
 FLAT=2
-VERTICAL=3
 
+
+class Sundial(object):
+    """
+        Class to calculate the lines of a sundial.  Instead of
+        drawing or setting the scale, it bases all calculations
+        on a gnomon height of 1 unit, or a distance of 1 unit
+        from the surface of the sundial.
+
+    """
+
+    def __init__(self, *args, **kwargs):
+        self.dateline_resolution = 10 # minutes per line segment
+        self.hourline_resolution = 4 # days per hour line
+        self.latitude = 0
+        self.longitude = 0
+        self.timezone = None
+        self.type_ = FLAT
+        self.tip = None
+        self.chart_width = 0 # crop the chart to approximately this width
+        self.chart_height = 0 # and this height
+
+    def date_to_xy(self, day_number, rel_solar_hour):
+        """
+            Based on the day number, and the solar time, where the time
+            is relative to solar noon, being 0.  For example, solar 7am
+            is -5, 4pm is 4.
+
+            @type  day_number: integer
+            @param day_number: day number from 1 to 366
+
+            @type  rel_solar_hour: float
+            @param rel_solar_hour: time in hours, relative to solar noon
+                                   which is 0.  ex: 1.25 is 1:15pm
+
+            @rtype : tuple or None
+            @return: tuple of x,y coordinates of shadow tip on surface
+                     of sundial, if the shadow intersects the surface.
+                     If no intersection, returns None.
+        """
+
+        sun_dec = sun_declination(day_number)
+
+        if self.type_ == FLAT:
+            # first create vector angled from the sun straight overhead at 
+            # declination specified by y, as if we were at the equator
+            shadow = vector.rotate([0,0,-1], sun_dec, vector.ROTATE_X )
+
+            # rotate the vector about the y axis, 15 degrees for each hour, where
+            # hour 0 is straight overhead (solar noon). No adjustments for longitude
+            # or equation of time are made
+            shadow = vector.rotate(shadow, rel_solar_hour/24.0*360-180, 
+                                   vector.ROTATE_Y)
+
+            # Finally rotate it according to latitude
+            #print ("before: ",shadow)
+            shadow = vector.rotate(shadow, self.latitude, vector.ROTATE_X)
+            #print ("after:" ,shadow)
+
+            if self.tip:
+                # rotate about the x axis if the sundial is to be tipped in the
+                # x axis (say for vertical display)
+                shadow = vector.rotate(shadow, -self.tip[0],vector.ROTATE_X)
+                # rotate about the y axis if the chart surface is tipped in the
+                # y axis direction, say for an east-facing chart
+                shadow = vector.rotate(shadow, -self.tip[1],vector.ROTATE_Y)
+
+            # if the z axis of the vector now points away from the surface,
+            # it does not intersect.
+            if not shadow[2] > 0: 
+                return None # no intersection with chart
+
+            return (shadow[0], shadow[1])
+        elif self.type_ == INCLINED:
+            angle = rel_solar_hour / 24.0 * math.pi
+            # arbitrarily limiting calculations to rays that actually
+            # touch the surface.
+            if angle > 89 or angle < -89: return None
+
+            # simply use simple trigonometry to calculate ray intercept
+            return ( math.tan(angle), 
+                     math.tan(sun_dec)/math.cos(angle))
+
+        else: # assume cylindrical
+            if rel_solar_hour < -6 or rel_solar_hour > 6:
+                return None
+
+            return (rel_solar_hour * math.pi / 24,
+                    math.tan(math.radians(sun_dec))/2 )
+           
 SMALLEST_TIME = 10 # smallest date line segments in minutes
 SMALLEST_DATE = 4 # smallest unit of each hour line segment in days
 
@@ -509,26 +598,45 @@ def svg_sundial_precision(diameter, which_half=WINTER_SPRING, sundial_typ=None, 
         #y_offset = 0.1 # shift scale such that 80% of y is positive to flip chart
         #height = math.tan(math.radians(MAX_SUN_DEC))*diameter*15
 
-        center_hour = 0 + tip[1]/15
-        top = _sh(center_hour,-23.45)[1]
-        bottom = _sh(center_hour,23.45)[1]
-        center = _sh(center_hour,0)[1]
+        if tip: center_hour = 0 + tip[1]/15
+        else: center_hour = 0
+        top = _sh(center_hour,-23.45)
+        bottom = _sh(center_hour,23.45)
 
-        # Code is still broken here! stupid brain can't figure out how to
-        # center the chart!
-        #if top > bottom:
-        middle = (top+bottom)/2
-        #else:
-        #    middle = (bottom - top)/2
-        print (top+bottom)
+        middle = (top[1]+bottom[1])/2
+
 
         print (bottom, middle, top, height)
+        a = (bottom[1] - top[1]) / diameter
+        b = a / math.tan(math.radians(23.45))
+        print ('a,b is ', a,b)
 
         y_offset =  0.5 - (middle/height)
 
         #y_offset = 0.9
         print (y_offset)
+
         
+        v = (0,0,-1)
+        v = vector.rotate(v,latitude,vector.ROTATE_X)
+
+        if tip: 
+            v = vector.rotate(v, 90-tip[0], vector.ROTATE_X)
+            v = vector.rotate(v, tip[1], vector.ROTATE_Y)
+
+        rotx = math.acos(v[2]) * 180 / math.pi
+        roty = math.acos(v[0]) * 180 / math.pi - 90
+        # need to rotz too.
+        
+        print (rotx, roty)
+        
+        # retrieve a dateline generator function, primed
+        # with out latitude, tilt, gnomon distance, etc
+        dateline_func = dateline.get_function(rotx, roty, diameter)
+        print (dateline_func(0,23.45))
+        print (_sh(0,23.45))
+        print (_sh(0,-23.45))
+
 
     else:
         # default is cylindrical
@@ -587,6 +695,32 @@ def svg_sundial_precision(diameter, which_half=WINTER_SPRING, sundial_typ=None, 
     # according to our type (cylinder, flat, inclined, etc).
 
     def _horiz_line_at (angle, **kwargs):
+
+        """
+        # figure out hyperbola equation:
+
+        center_hour = tip[1] if tip else 0
+        p1 = _sh(center_hour,angle)
+        p2 = _sh(center_hour,-angle)
+
+        a = float(p1[1] - p2[1])/2
+        b = a / math.tan(math.radians(angle))
+
+        print ('a,b is ', a, b, p1[1], p2[1])
+
+        if angle > 0:
+            print (math.sqrt(a**2 + 0**2/b**2 * a**2)+middle)
+        else:
+            print (-math.sqrt(a**2 + 0**2/b**2 * a**2)+middle)
+            
+
+        points = []
+        for x in xrange(int(minx),int(maxx), 10):
+            y = math.sqrt(a**2 + x**2/b**2 * a**2)
+            if angle < 0: y = -y
+            points.append((x,y+middle))
+
+        """
         # all kwargs excetp eot_offset passed to the line drawing function
 
         if 'eot_offset' in kwargs:
@@ -595,9 +729,23 @@ def svg_sundial_precision(diameter, which_half=WINTER_SPRING, sundial_typ=None, 
         else:
             eot_offset = 0
 
+        #gridlines.add(dwg.polyline(points, fill = 'none', stroke='red'))
+
         if sundial_type == CYLINDRICAL:
             gridlines.add(dwg.line(start=_sh(-6+eot_offset/60,angle), end=_sh(6+eot_offset/60,angle), **kwargs))
         else:
+            points = []
+            for x in xrange(int(minx), int(maxx),10):
+                y = dateline_func(x, angle)
+                if y == None:
+                    pass
+                    #print ("None: %d, %f" % (x,angle,))
+                else:
+                    points.append((x,y))
+            gridlines.add(dwg.polyline(points, fill = 'none', stroke='red'))
+            
+            #print (diameter)
+
             if find_hours_flag:
                 new_min = minhour
                 new_max = maxhour
