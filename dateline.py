@@ -1,11 +1,53 @@
 import math
+import vector
 
-def get_function(rotx, roty, distance):
+def get_function(latitude, tip, gnomon_height=1):
+    """
+        Returns a function to draw a date line at a particular
+        relative sun angle, corrected for latitude, and for the
+        tip of sundial surface.  Basically we keeping the
+        surface aligned with the Z-axis plane, and rotating the
+        solar "cone" relative to it, based on the latitude and
+        tip.
+
+        @type  latitude: number from -90 to 90
+        @param latitude: latitude the chart is for
+
+        @type  tip: tuple of two numbers, or None
+        @param tip: If not None, this is the x and y tip to apply
+                    to the sundial surface. For example, to make a sundial that
+                    is facing up, but tipped to the west, tip=(0,15). If the
+                    sundial is on the vertical fact of a building, facing 
+                    SE, tip=(90,-45)
+
+        @type  gnomon_height: number >0
+        @param gnomon_height: height of gnomon perpendicular to the 
+                              the sundial surface.
+    """
+    if gnomon_height <=0:
+        raise ValueError("Gnonon has to be greater than zero units.")
+
+    if latitude >90 or latitude <-90:
+        raise ValueError("Latitude must be between -90.0 and 90 degrees.")
+
+    # Figure out the resulting cone rotation by rotating a unit vector
+    v = (0,0,1)
+    v = vector.rotate(v,latitude,vector.ROTATE_X)
+    if tip: 
+        v = vector.rotate(v, 90-tip[0], vector.ROTATE_X)
+        v = vector.rotate(v, 90-tip[1], vector.ROTATE_Y)
+    rotx = 90-math.atan(v[0]/v[1]) * 180 / math.pi
+    roty = 90-math.acos(v[2]) * 180 / math.pi
+
+    return get_raw_function(rotx, roty, gnomon_height)
+
+
+
+def get_raw_function(rotx, roty, distance):
     """
         Returns a function that calculates the hyperbola
-        of the solar cone rotated to the x
-        axis, and tilt degrees on the 7 axis, with the 
-        z intercept distance units above the plane.  This
+        of the solar cone rotated on the x and y axis, and
+        the z intercept <distance> units above the plane.  This
         will be an hyperbola, ellipse, or circle, depending
         on the latitude.
 
@@ -114,8 +156,8 @@ if __name__ == '__main__':
         return ( shadow[0],shadow[1] ) # Make N up, or Sky up.
 
 
-    dateline_func = get_function(49.87,15,304.8)
-    latitude = 49.87 
+    dateline_func = get_function(40.13,15,304.8)
+    latitude = 49.87
     diameter = 304.8
     tip = (0,15)
 
@@ -124,6 +166,9 @@ if __name__ == '__main__':
     print _sh_flat(0,23.45)
     print dateline_func(0,-23.45)
     print _sh_flat(0,-23.45)
+    print '-----'
+    print dateline_func(0,0)
+    print _sh_flat(0,0)
 
 
     print '-----'

@@ -605,39 +605,9 @@ def svg_sundial_precision(diameter, which_half=WINTER_SPRING, sundial_typ=None, 
 
         middle = (top[1]+bottom[1])/2
 
-
-        print (bottom, middle, top, height)
-        a = (bottom[1] - top[1]) / diameter
-        b = a / math.tan(math.radians(23.45))
-        print ('a,b is ', a,b)
-
         y_offset =  0.5 - (middle/height)
 
-        #y_offset = 0.9
-        print (y_offset)
-
-        
-        v = (0,0,-1)
-        v = vector.rotate(v,latitude,vector.ROTATE_X)
-
-        if tip: 
-            v = vector.rotate(v, 90-tip[0], vector.ROTATE_X)
-            v = vector.rotate(v, tip[1], vector.ROTATE_Y)
-
-        rotx = math.acos(v[2]) * 180 / math.pi
-        roty = math.acos(v[0]) * 180 / math.pi - 90
-        # need to rotz too.
-        
-        print (rotx, roty)
-        
-        # retrieve a dateline generator function, primed
-        # with out latitude, tilt, gnomon distance, etc
-        dateline_func = dateline.get_function(rotx, roty, diameter)
-        print (dateline_func(0,23.45))
-        print (_sh(0,23.45))
-        print (_sh(0,-23.45))
-
-
+        dateline_func = dateline.get_function(latitude, tip, diameter)
     else:
         # default is cylindrical
         _sh = _sh_cylinder
@@ -695,32 +665,6 @@ def svg_sundial_precision(diameter, which_half=WINTER_SPRING, sundial_typ=None, 
     # according to our type (cylinder, flat, inclined, etc).
 
     def _horiz_line_at (angle, **kwargs):
-
-        """
-        # figure out hyperbola equation:
-
-        center_hour = tip[1] if tip else 0
-        p1 = _sh(center_hour,angle)
-        p2 = _sh(center_hour,-angle)
-
-        a = float(p1[1] - p2[1])/2
-        b = a / math.tan(math.radians(angle))
-
-        print ('a,b is ', a, b, p1[1], p2[1])
-
-        if angle > 0:
-            print (math.sqrt(a**2 + 0**2/b**2 * a**2)+middle)
-        else:
-            print (-math.sqrt(a**2 + 0**2/b**2 * a**2)+middle)
-            
-
-        points = []
-        for x in xrange(int(minx),int(maxx), 10):
-            y = math.sqrt(a**2 + x**2/b**2 * a**2)
-            if angle < 0: y = -y
-            points.append((x,y+middle))
-
-        """
         # all kwargs excetp eot_offset passed to the line drawing function
 
         if 'eot_offset' in kwargs:
@@ -734,6 +678,7 @@ def svg_sundial_precision(diameter, which_half=WINTER_SPRING, sundial_typ=None, 
         if sundial_type == CYLINDRICAL:
             gridlines.add(dwg.line(start=_sh(-6+eot_offset/60,angle), end=_sh(6+eot_offset/60,angle), **kwargs))
         else:
+
             points = []
             for x in xrange(int(minx), int(maxx),10):
                 y = dateline_func(x, angle)
@@ -742,50 +687,29 @@ def svg_sundial_precision(diameter, which_half=WINTER_SPRING, sundial_typ=None, 
                     #print ("None: %d, %f" % (x,angle,))
                 else:
                     points.append((x,y))
-            gridlines.add(dwg.polyline(points, fill = 'none', stroke='red'))
+            gridlines.add(dwg.polyline(points, fill = 'none', **kwargs))
             
-            #print (diameter)
+    def _find_hours():
+        if sundial_type == CYLINDRICAL:
+            return (-6,6)
+        
+        minhour = 0
+        maxhour = 0
+        for h in range(-12,12):
+            point = _sh(h,23.45)
+            if point and (point[0] > minx or point[0] < miny):
+                if h < minhour: minhour = h
+                if h > maxhour: maxhour = h
+            point = _sh(h,-23.45)
+            if point and (point[0] > minx or point[0] < miny):
+                if h < minhour: minhour = h
+                if h > maxhour: maxhour = h
 
-            if find_hours_flag:
-                new_min = minhour
-                new_max = maxhour
-
-                _minhour = -12
-                _maxhour = 12
-            else:
-                _minhour = minhour
-                _maxhour = maxhour
-
-            points = []
-            for h in range(_minhour*60, _maxhour*60, SMALLEST_TIME):
-                x1 = (h + eot_offset) /  60.0
-                x2 = (h + eot_offset + 5) / 60.0
-                    
-                point = _sh(x1,angle)
-                #end = _sh(x2,angle)
-                if point:
-                    if point[0] < minx or point[0] > maxx:
-                        if points:
-                            gridlines.add(dwg.polyline(points, fill = 'none', **kwargs))
-                            points = []
-                        continue
-                    points.append(point)
-
-                    if find_hours_flag:
-                        if (h/60.0) > new_max: new_max = int(h/60)
-                        if (h/60.0) < new_min: new_min = int(h/60)
-            if points:
-                gridlines.add(dwg.polyline(points, fill = 'none', **kwargs))
-            if find_hours_flag:
-                return (new_min, new_max)
-
-
+        print (minhour, maxhour)
+        return (minhour,maxhour+1)
+    
     # top and bottom, probably not needed at all.
-    minhour, maxhour = _horiz_line_at(-23.45, eot_offset=equation_of_time(days[1]), stroke_width='0.1pt')
-    minhour, maxhour = _horiz_line_at(23.45, eot_offset=equation_of_time(days[0]), stroke_width='0.1pt')
-    find_hours_flag = False
-    maxhour += 1
-    #print (minhour, maxhour)
+    minhour, maxhour = _find_hours()
 
 
     # place line-up marks so the cylinder's rotation can compensate
