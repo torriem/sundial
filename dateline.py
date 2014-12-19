@@ -1,6 +1,8 @@
 import math
 import vector
 
+
+EPSILON = 0.00000001
 def get_function(latitude, tip, gnomon_height=1):
     """
         Returns a function to draw a date line at a particular
@@ -33,11 +35,28 @@ def get_function(latitude, tip, gnomon_height=1):
     # Figure out the resulting cone rotation by rotating a unit vector
     v = (0,0,1)
     v = vector.rotate(v,latitude,vector.ROTATE_X)
-    if tip: 
-        v = vector.rotate(v, 90-tip[0], vector.ROTATE_X)
-        v = vector.rotate(v, 90-tip[1], vector.ROTATE_Y)
-    rotx = 90-math.atan(v[0]/v[1]) * 180 / math.pi
-    roty = 90-math.acos(v[2]) * 180 / math.pi
+    if not tip:
+        tip = (0,0)
+    
+    v = vector.rotate(v, 90-tip[0], vector.ROTATE_X)
+    v = vector.rotate(v, 90-tip[1], vector.ROTATE_Y)
+
+    if abs(v[0]) < EPSILON and abs(v[1]) < EPSILON:
+        # chart should not be rotated at all; equator
+        rotx = 90
+    elif abs(v[1]) < EPSILON:
+        # special case, chart is actually vertical
+        rotx = 180
+    else:
+        rotx = 90-math.atan(v[0]/v[1]) * 180 / math.pi
+
+    if abs(1-v[2]) < 0.0000000001:
+        roty = 0
+    else:
+        roty = 90-math.acos(v[2]) * 180 / math.pi
+
+    #print v
+    #print (rotx, roty)
 
     return get_raw_function(rotx, roty, gnomon_height)
 
@@ -59,17 +78,27 @@ def get_raw_function(rotx, roty, distance):
     # any terms that are close to zero to make the math
     # faster below.
 
-    sin_roty = math.sin(math.radians(roty))
     cos_roty = math.cos(math.radians(roty))
-    sin_roty2 = sin_roty * sin_roty
+    sin_roty = math.sin(math.radians(roty))
     cos_roty2 = cos_roty * cos_roty
+    sin_roty2 = sin_roty * sin_roty
 
-    sin_rotx = math.sin(math.radians(rotx))
     cos_rotx = math.cos(math.radians(rotx))
-    sin_rotx2 = sin_rotx * sin_rotx
+    sin_rotx = math.sin(math.radians(rotx))
     cos_rotx2 = cos_rotx * cos_rotx
+    sin_rotx2 = sin_rotx * sin_rotx
 
-    sin_2rotx = math.sin(math.radians(rotx)*2)
+    #TODO: precompute all the non-sun trig parts
+    #      factor out x^2 and z^2 as adding is
+    #      faster than multiplying
+
+    #cos_roty_sin_roty = cos_roty * sin_roty
+
+    #sin_rotx * cos_roty * sin_roty
+    #cos_rotx * sin_rotx * cos_roty2
+    #cos_rotx2 * cos_roty2
+    #cos_rotx * cos_roty * sin_roty
+    #cos_roty2 + cos_rotx2 * cos_roty2
 
     z = -distance
 
@@ -77,10 +106,7 @@ def get_raw_function(rotx, roty, distance):
     def dateline_formula (x, rel_sun_declination):
         sunangle = 90 - abs(rel_sun_declination)
 
-        sin_sun = math.sin(math.radians(sunangle))
         cos_sun = math.cos(math.radians(sunangle))
-
-        sin_sun2 = sin_sun * sin_sun
         cos_sun2 = cos_sun * cos_sun
 
         if rel_sun_declination > 0:
@@ -89,7 +115,10 @@ def get_raw_function(rotx, roty, distance):
             sign = 1
 
         try:
-            y = ( x * cos_roty * sin_roty * sin_rotx - z*cos_rotx * sin_rotx * cos_roty2 + \
+            """
+            # unoptimized algebra
+
+            y = ( x * sin_rotx * cos_roty * sin_roty - z*cos_rotx * sin_rotx * cos_roty2 + \
                   + sign * math.sqrt \
                     (
                       x**2 * cos_sun2 - \
@@ -104,15 +133,28 @@ def get_raw_function(rotx, roty, distance):
                   (
                     cos_sun2 - cos_roty2 + cos_rotx2 * cos_roty2
                   )
-
+            """
+            # somewhat optimized to reduce multiplication
+            y = ( x * sin_rotx * cos_roty * sin_roty - z*cos_rotx * sin_rotx * cos_roty2 + \
+                  + sign * math.sqrt \
+                    (
+                      x**2 * (cos_sun2 - 
+                              cos_rotx2 * cos_roty2 * cos_sun2 - 
+                              cos_sun2 * cos_sun2) -\
+                      x * z * 2 * cos_rotx * cos_roty * sin_roty * cos_sun2 - \
+                      z**2 * cos_sun2 * (cos_sun2 - cos_roty2) \
+                    ) 
+                  )\
+                / \
+                  (
+                    cos_sun2 - cos_roty2 + cos_rotx2 * cos_roty2
+                  )
         except ValueError:
+            # x is outside the limits of this equation. Not sure quite how to
+            # best indicate this.
             return None
-                
-        
-        # also TODO: Break equation down and detect if x is outside the
-        # definition of the shape (circle or elipse).
 
-        return y # invert for my coordinate system
+        return y
 
     return dateline_formula
 
