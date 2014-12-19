@@ -75,11 +75,15 @@ class Sundial(object):
 
         self.chart_width = 0 # crop the chart to approximately this width
         self.chart_height = 0 # and this height
+        self.chart_radius = 0 # for round charts
 
         self.dateline = None
         
         # before doing real work, internal variables like the adjustment
         # need to be calculated.  
+
+    def calculate_size(self):
+        pass
 
     def date_to_xy(self, day_number, rel_solar_hour):
         """
