@@ -676,6 +676,7 @@ def svg_sundial_precision(diameter, which_half=WINTER_SPRING, sundial_typ=None, 
                     radius = None
 
                 points = []
+                last = None
                 for x in xrange(startx, int(endx),step):
                     y = dateline_func(x, angle)
                     if y == None:
@@ -685,10 +686,37 @@ def svg_sundial_precision(diameter, which_half=WINTER_SPRING, sundial_typ=None, 
                     else:
                         #optionally cap line lengths to a particular radius for round
                         #charts
-                        if radius and (x**2+(y-y_center)**2) > radius:
+                        distance = x**2 + (y-y_center) **2
+
+                        if radius and distance > radius:
+                            if last:
+                                # try to calculate the intercept of this line segment
+                                # with the radius.
+
+                                dx = x - last[0]
+                                dy = y - last[1]
+                                m = float(dy)/float(dx)
+                                n = -last[0] * m + last[1]
+                                print ('y = %f * x + %f' % (m, n))
+
+                                if x < 0: sign=-1
+                                else: sign = 1
+
+                                nx = (m * (y_center - n) + sign*math.sqrt(
+                                            -y_center**2 + 2*y_center*n + \
+                                            radius + m**2*radius - n**2)) \
+                                      / (1+m**2)
+                                
+                                print (last[0],nx,x)
+                                points.append((nx,dateline_func(nx,angle)))
+
+                                #TODO: return these somehow, so the drawing routines can know
+                                #where they can put date labels around the edges of the circle
                             points and gridlines.add(dwg.polyline(points, fill = 'none', **kwargs))
                             points = []
+                            last = None
                             break
+                        last = (x,y)
                         points.append((x,y))
 
                 points and gridlines.add(dwg.polyline(points, fill = 'none', **kwargs))
@@ -696,18 +724,6 @@ def svg_sundial_precision(diameter, which_half=WINTER_SPRING, sundial_typ=None, 
             _draw_date_lines(0,int(minx),-SMALLEST_TIME, radius=test_radius, **kwargs)
             _draw_date_lines(0,int(maxx),SMALLEST_TIME, radius=test_radius, **kwargs)
 
-            """
-            for x in xrange(0, int(maxx),SMALLEST_TIME):
-                y = dateline_func(x, angle)
-                if y == None:
-                    points.append((x,0))
-                    points and gridlines.add(dwg.polyline(points, fill = 'none', **kwargs))
-                    points = []
-                else:
-                    points.append((x,y))
-
-            points and gridlines.add(dwg.polyline(points, fill = 'none', **kwargs))
-            """
     def _find_hours():
         if sundial_type == CYLINDRICAL:
             return (-6,6)
