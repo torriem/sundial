@@ -697,7 +697,7 @@ def svg_sundial_precision(diameter, which_half=WINTER_SPRING, sundial_typ=None, 
                                 dy = y - last[1]
                                 m = float(dy)/float(dx)
                                 n = -last[0] * m + last[1]
-                                print ('y = %f * x + %f' % (m, n))
+                                #print ('y = %f * x + %f' % (m, n))
 
                                 if x < 0: sign=-1
                                 else: sign = 1
@@ -707,8 +707,10 @@ def svg_sundial_precision(diameter, which_half=WINTER_SPRING, sundial_typ=None, 
                                             radius + m**2*radius - n**2)) \
                                       / (1+m**2)
                                 
-                                print (last[0],nx,x)
-                                points.append((nx,dateline_func(nx,angle)))
+                                #print (last[0],nx,x)
+                                #points.append((nx,dateline_func(nx,angle)))
+                                # Faster
+                                points.append((nx,nx * m + n))
 
                                 #TODO: return these somehow, so the drawing routines can know
                                 #where they can put date labels around the edges of the circle
@@ -723,6 +725,72 @@ def svg_sundial_precision(diameter, which_half=WINTER_SPRING, sundial_typ=None, 
 
             _draw_date_lines(0,int(minx),-SMALLEST_TIME, radius=test_radius, **kwargs)
             _draw_date_lines(0,int(maxx),SMALLEST_TIME, radius=test_radius, **kwargs)
+
+    def _timeline_at(hour, **kwargs):
+        # calculate the hour lines, adjusted for the equation of time.
+
+        if 'radius' in kwargs:
+            radius = kwargs['radius']
+            del kwargs['radius']
+        else:
+            radius = None
+
+        if 'eot' in kwargs:
+            eot = True
+            del kwargs['eot']
+        else:
+            eot = False
+
+
+        points = []
+        last = None
+        last_distance = 0
+        for d in xrange(days[0], days[1], SMALLEST_DATE):
+            if d == 0: continue # not sure if this is correct, but 0 overlaps with 366
+            (x,y) = eot_table[d]
+
+            if not eot: x = 0
+            x = hour + x/60.0
+            point = _sh(x - adjustment ,y)
+            
+            if not point: continue
+            distance = point[0]**2 + (point[1]-y_center) **2
+
+            if radius and distance > radius: # and last_distance <= radius:
+                # TODO: how to calculate intercept when last was outside
+                # the radius, and now we're inside the radius.
+                    if last:
+                        print (point,last)
+                        dx = point[0] - last[0]
+                        dy = point[1] - last[1]
+                        m = float(dy)/float(dx)
+                        n = -last[0] * m + last[1]
+                        print ('y = %f * x + %f' % (m, n))
+                        print (-y_center**2 + 2*y_center*n + radius + m**2*radius - n**2)
+    
+                        if x < 0: sign=-1
+                        else: sign = 1
+    
+                        nx = (m * (y_center - n) + sign*math.sqrt(
+                                    -y_center**2 + 2*y_center*n + \
+                                     radius + m**2*radius - n**2)) \
+                             / (1+m**2)
+                        ny = m*nx + n
+                        points.append((nx,ny))
+                    points and gridlines.add(dwg.polyline( points, fill='none', **kwargs))
+                    points = []
+            elif not point or point[0] < minx or point[0]>maxx or \
+               point[1] < miny or point[1]>maxy:
+                points and gridlines.add(dwg.polyline( points, fill='none', **kwargs))
+                points = []
+            else:
+                points.append( point )
+            last = point
+            last_distance = distance
+            print (last_distance)
+
+        points and gridlines.add(dwg.polyline( points, fill='none', **kwargs))
+
 
     def _find_hours():
         if sundial_type == CYLINDRICAL:
@@ -847,6 +915,7 @@ def svg_sundial_precision(diameter, which_half=WINTER_SPRING, sundial_typ=None, 
             hourlabels.add(dwg.text("%d" % (hour), hourlabel_pos, text_anchor="middle", dy = "250"))
 
         # calculate the hour lines, adjusted for the equation of time.
+        """
         points = []
         for d in xrange(days[0], days[1], SMALLEST_DATE):
             if d == 0: continue # not sure if this is correct, but 0 overlaps with 366
@@ -855,6 +924,8 @@ def svg_sundial_precision(diameter, which_half=WINTER_SPRING, sundial_typ=None, 
             x = 0
             x = h + x/60.0
             point = _sh(x - adjustment ,y)
+            
+            
             if not point or point[0] < minx or point[0]>maxx or \
                point[1] < miny or point[1]>maxy:
                 points and gridlines.add(dwg.polyline( points, fill='none'))
@@ -865,7 +936,11 @@ def svg_sundial_precision(diameter, which_half=WINTER_SPRING, sundial_typ=None, 
 
         if points:
             gridlines.add(dwg.polyline( points, fill='none'))
+        """
 
+        _timeline_at(h,radius=test_radius,eot=True)
+
+        # Draw radial lines from shadow center to chart, if shadow center exists
         if (_sh(h-adjustment,end_angle) and _sh(h-adjustment,start_angle)):
             gridlines.add(dwg.line(start=_sh(h-adjustment,end_angle),end=_sh(h-adjustment,start_angle), stroke_width='1.5pt'))
 
@@ -876,6 +951,7 @@ def svg_sundial_precision(diameter, which_half=WINTER_SPRING, sundial_typ=None, 
 
         # mark off the 15 minute intervals between hours
         for m in range(15,60,15):
+            """
             points = []
             for d in xrange(days[0], days[1], SMALLEST_DATE):
                 (x,y) = eot_table[d]
@@ -893,7 +969,8 @@ def svg_sundial_precision(diameter, which_half=WINTER_SPRING, sundial_typ=None, 
             if points:
                 gridlines.add(dwg.polyline(points, fill='none',
                                            stroke_width='0.5pt'))
-
+            """
+            _timeline_at(h+m/60.0,radius=test_radius,stroke_width='0.5pt', eot=True)
     dwg.add(gridlines)
     dwg.add(labels)
     dwg.add(small_labels)
