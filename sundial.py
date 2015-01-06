@@ -575,15 +575,15 @@ def svg_sundial_precision(diameter, which_half=WINTER_SPRING, sundial_typ=None, 
         bottom = _sh(center_hour,23.45)
         middle = (top[1]-bottom[1])/2+bottom[1]
 
-        print (top[1],abs(middle),bottom[1])
-        print (height)
+        #print (top[1],abs(middle),bottom[1])
+        #print (height)
 
 
         y_offset =  0.5-(middle/height/1.25)
 
         if y_offset < 0: y_offset = 0.1
         if y_offset > 1: y_offset = 0.9
-        print (y_offset)
+        #print (y_offset)
 
         dateline_func = dateline.get_function(latitude, tip, diameter)
     else:
@@ -606,10 +606,7 @@ def svg_sundial_precision(diameter, which_half=WINTER_SPRING, sundial_typ=None, 
     miny = -(height * 1.25 * y_offset)
     maxy = height*1.25 - -miny
 
-    print ("---")
-    print (miny, (maxy-miny/2))
     y_center = miny+(maxy-miny)/2
-    print (y_center)
 
     #make it 10x8 inches
     if width/height > 1.25:
@@ -620,9 +617,6 @@ def svg_sundial_precision(diameter, which_half=WINTER_SPRING, sundial_typ=None, 
         page_height = 8 *inch
         page_width = 8  * width/height * inch
 
-    print (page_width, page_height)
-    print (width, height)
-        
     size = (page_width, page_height)
     width = width * 1.10
     height = height * 1.25
@@ -701,7 +695,6 @@ def svg_sundial_precision(diameter, which_half=WINTER_SPRING, sundial_typ=None, 
                                 dy = y - last[1]
                                 m = float(dy)/float(dx)
                                 n = -last[0] * m + last[1]
-                                #print ('y = %f * x + %f' % (m, n))
 
                                 if x < 0: sign=-1
                                 else: sign = 1
@@ -751,6 +744,7 @@ def svg_sundial_precision(diameter, which_half=WINTER_SPRING, sundial_typ=None, 
         last_distance = 0
         for d in xrange(days[0], days[1], SMALLEST_DATE):
             if d == 0: continue # not sure if this is correct, but 0 overlaps with 366
+            # look up mean time adjustments (x), and also sun relative declination (y)
             (x,y) = eot_table[d]
 
             if not eot: x = 0
@@ -758,31 +752,53 @@ def svg_sundial_precision(diameter, which_half=WINTER_SPRING, sundial_typ=None, 
             point = _sh(x - adjustment ,y)
             
             if not point: continue
+
+            # calculate squared distance from center of chart
             distance = point[0]**2 + (point[1]-y_center) **2
 
-            if radius and distance > radius: # and last_distance <= radius:
-                # TODO: how to calculate intercept when last was outside
-                # the radius, and now we're inside the radius.
+            if radius:
+                # if we're using a boundary circle to contain the chart,
+                # we only want to draw the lines that are within that 
+                # circle, and lines that cross the circle can be clipped.
+
+                if distance > radius and last_distance <= radius or \
+                   last_distance > radius and distance <= radius: 
+                    # if the line segment crosses the circle boundary,
+                    # clip it.
                     if last:
-                        print (point,last)
                         dx = point[0] - last[0]
                         dy = point[1] - last[1]
                         m = float(dy)/float(dx)
                         n = -last[0] * m + last[1]
-                        print ('y = %f * x + %f' % (m, n))
-                        print (-y_center**2 + 2*y_center*n + radius + m**2*radius - n**2)
     
                         if x < 0: sign=-1
                         else: sign = 1
     
-                        nx = (m * (y_center - n) + sign*math.sqrt(
-                                    -y_center**2 + 2*y_center*n + \
-                                     radius + m**2*radius - n**2)) \
-                             / (1+m**2)
-                        ny = m*nx + n
-                        points.append((nx,ny))
-                    points and gridlines.add(dwg.polyline( points, fill='none', **kwargs))
-                    points = []
+                        if (-y_center**2 + 2*y_center*n + \
+                                     radius + m**2*radius - n**2) < 0:
+                            # for some reason the line segment doesn't intersect the
+                            # circle boundary so we'll ignore it
+                            pass
+                        else:
+                            nx = (m * (y_center - n) + sign*math.sqrt(
+                                        -y_center**2 + 2*y_center*n + \
+                                         radius + m**2*radius - n**2)) \
+                                 / (1+m**2)
+                            ny = m*nx + n
+                            points.append((nx,ny))
+                    if last_distance > radius and distance <= radius:
+                        # if the line segment was *entering* the circle interior,
+                        # we need to draw the current point as well as the 
+                        # calculated clipped point above.  
+                        points.append(point)
+                    else:
+                        # if the line was *leaving" the circle interior, this point
+                        # was already drawn, and now we can stop drawing.
+                        points and gridlines.add(dwg.polyline( points, fill='none', **kwargs))
+                        points = []
+                else:
+                    if not distance > radius:
+                        points.append( point)
             elif not point or point[0] < minx or point[0]>maxx or \
                point[1] < miny or point[1]>maxy:
                 points and gridlines.add(dwg.polyline( points, fill='none', **kwargs))
@@ -791,7 +807,6 @@ def svg_sundial_precision(diameter, which_half=WINTER_SPRING, sundial_typ=None, 
                 points.append( point )
             last = point
             last_distance = distance
-            print (last_distance)
 
         points and gridlines.add(dwg.polyline( points, fill='none', **kwargs))
 
@@ -812,12 +827,10 @@ def svg_sundial_precision(diameter, which_half=WINTER_SPRING, sundial_typ=None, 
                 if h < minhour: minhour = h
                 if h > maxhour: maxhour = h
 
-        #print (minhour, maxhour)
         return (minhour,maxhour+2)
     
     if sundial_type != CYLINDRICAL:
         minhour, maxhour = _find_hours()
-        print (minhour, maxhour)
     else:
         minhour=-6
         maxhour=7
@@ -860,7 +873,6 @@ def svg_sundial_precision(diameter, which_half=WINTER_SPRING, sundial_typ=None, 
         eot = 0
 
 
-        #print (date, minhour, maxhour)
         day_of_month = int(date.strftime('%d'))
         day_of_week = int(date.strftime('%w'))
 
