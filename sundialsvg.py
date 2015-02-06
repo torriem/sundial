@@ -17,6 +17,7 @@ import analemma
 from analemma import equation_of_time, sun_declination, MAX_SUN_DEC, sun_rise_set
 import vector
 import dateline
+import linesegment
 
 try:
     import svgwrite
@@ -847,51 +848,47 @@ def svg_sundial_precision(diameter, which_half=WINTER_SPRING, sundial_typ=None, 
                 last = None
                 for x in xrange(startx, int(endx),step):
                     y = dateline_func(x, angle)
-                    if y == None:
-                        points.append((x,0))
+                    if not y:
+                        # This means the sun is "off the page" as it were, so we
+                        # finish any line segment we were drawing, and skip this
+                        # x value.
+                        if last:
+                            # insert the last point we had.
+                            points.append(last)
+
+                        # points.append((x,0)) # still need this? maybe?
+                        # maybe handle edge case where points has only one element, so
+                        # it's not a line segment... in that case ignore it.
                         points and gridlines.add(dwg.polyline(points, fill = 'none', **kwargs))
                         points = []
                     else:
-                        #optionally cap line lengths to a particular radius for round
-                        #charts
-                        distance = x**2 + (y-y_center) **2
+                        if not last:
+                            # we must work in pairs of points, so if there's no last
+                            # point, then we stash this point
 
-                        if radius and distance > radius:
+                            last = (x,y)
+                        else:
+                            # we now have a pair, last and x,y. Run the pair point through
+                            # our line segment algorithm to restrict it to a radius to
+                            # make the chart circular.
+
+                            point = (x,y)
+                            #print (last, point)
+                            if radius:
+                                last,point = linesegment.trim_radius(last, point, (0,y_center), radius)
+
+                                if not last:
+                                    points and gridlines.add(dwg.polyline(points, fill = 'none', **kwargs))
+                                    points = []
+
                             if last:
-                                # try to calculate the intercept of this line segment
-                                # with the radius.
-
-                                dx = x - last[0]
-                                dy = y - last[1]
-                                m = float(dy)/float(dx)
-                                n = -last[0] * m + last[1]
-
-                                if x < 0: sign=-1
-                                else: sign = 1
-
-                                nx = (m * (y_center - n) + sign*math.sqrt(
-                                            -y_center**2 + 2*y_center*n + \
-                                            radius + m**2*radius - n**2)) \
-                                      / (1+m**2)
-                                
-                                #print (last[0],nx,x)
-                                #points.append((nx,dateline_func(nx,angle)))
-                                # Faster
-                                points.append((nx,nx * m + n))
-
-                                #TODO: return these somehow, so the drawing routines can know
-                                #where they can put date labels around the edges of the circle
-                            points and gridlines.add(dwg.polyline(points, fill = 'none', **kwargs))
-                            points = []
-                            last = None
-                            break
-                        last = (x,y)
-                        points.append((x,y))
+                                points.append(last)
+                            last = point
 
                 points and gridlines.add(dwg.polyline(points, fill = 'none', **kwargs))
 
-            _draw_date_lines(0,int(minx),-SMALLEST_TIME, radius=test_radius, **kwargs)
-            _draw_date_lines(0,int(maxx),SMALLEST_TIME, radius=test_radius, **kwargs)
+            _draw_date_lines(int(minx),int(maxx), SMALLEST_TIME, radius=test_radius, **kwargs)
+            #_draw_date_lines(0,int(maxx),SMALLEST_TIME, radius=test_radius, **kwargs)
 
     def _timeline_at(hour, **kwargs):
         # calculate the hour lines, adjusted for the equation of time.
@@ -922,68 +919,50 @@ def svg_sundial_precision(diameter, which_half=WINTER_SPRING, sundial_typ=None, 
 
             if not eot: x = 0
             x = hour + x/60.0
+
+
             point = _sh(x - adjustment ,y)
-            
-            if not point: continue
+            if not point:
+                # This means the sun is "off the page" as it were, so we
+                # finish any line segment we were drawing, and skip this
+                # x value.
+                if last:
+                    # insert the last point we had.
+                    points.append(last)
 
-            # calculate squared distance from center of chart
-            distance = point[0]**2 + (point[1]-y_center) **2
-
-            if radius:
-                # if we're using a boundary circle to contain the chart,
-                # we only want to draw the lines that are within that 
-                # circle, and lines that cross the circle can be clipped.
-
-                if distance > radius and last_distance <= radius or \
-                   last_distance > radius and distance <= radius: 
-                    # if the line segment crosses the circle boundary,
-                    # clip it.
-                    if last:
-                        dx = point[0] - last[0]
-                        dy = point[1] - last[1]
-                        m = float(dy)/float(dx)
-                        n = -last[0] * m + last[1]
-    
-                        if x < 0: sign=-1
-                        else: sign = 1
-    
-                        if (-y_center**2 + 2*y_center*n + \
-                                     radius + m**2*radius - n**2) < 0:
-                            # for some reason the line segment doesn't intersect the
-                            # circle boundary so we'll ignore it
-                            pass
-                        else:
-                            # TODO: what about negative version of sqrt? When will that occur?
-                            # maybe if the line crosses the circle twice?
-                            nx = (m * (y_center - n) + sign*math.sqrt(
-                                        -y_center**2 + 2*y_center*n + \
-                                         radius + m**2*radius - n**2)) \
-                                 / (1+m**2)
-                            ny = m*nx + n
-                            points.append((nx,ny))
-                    if last_distance > radius and distance <= radius:
-                        # if the line segment was *entering* the circle interior,
-                        # we need to draw the current point as well as the 
-                        # calculated clipped point above.  
-                        points.append(point)
-                    else:
-                        # if the line was *leaving" the circle interior, this point
-                        # was already drawn, and now we can stop drawing.
-                        points and gridlines.add(dwg.polyline( points, fill='none', **kwargs))
-                        points = []
-                else:
-                    if not distance > radius:
-                        points.append( point)
-            elif not point or point[0] < minx or point[0]>maxx or \
-               point[1] < miny or point[1]>maxy:
-                points and gridlines.add(dwg.polyline( points, fill='none', **kwargs))
+                # points.append((x,0)) # still need this? maybe?
+                # maybe handle edge case where points has only one element, so
+                # it's not a line segment... in that case ignore it.
+                points and gridlines.add(dwg.polyline(points, fill = 'none', **kwargs))
                 points = []
             else:
-                points.append( point )
-            last = point
-            last_distance = distance
+                if not last:
+                    # we must work in pairs of points, so if there's no last
+                    # point, then we stash this point
 
-        points and gridlines.add(dwg.polyline( points, fill='none', **kwargs))
+                    last = point
+                else:
+                    # we now have a pair, last and x,y. Run the pair point through
+                    # our line segment algorithm to restrict it to a radius to
+                    # make the chart circular.
+
+                    if radius:
+                        oldlast = last
+                        oldpoint = point
+                        last,point = linesegment.trim_radius(last, point, (0,y_center), radius/2)
+
+                        if not last:
+                            points and gridlines.add(dwg.polyline(points, fill = 'none', **kwargs))
+                            points = []
+                        else:
+                            if oldlast != last or oldpoint != point:
+                                print (oldlast, oldpoint, "--->", last, point)
+                            
+                    if last:
+                        points.append(last)
+                    last = point
+
+        points and gridlines.add(dwg.polyline(points, fill = 'none', **kwargs))
 
 
     def _find_hours():
