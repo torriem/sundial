@@ -44,6 +44,8 @@ class EOTTable(object):
         self.eot_table[key] = (eot,dec)
         return (eot,dec)
 
+eot_table = EOTTable()
+
 def equation_of_time(day_of_year):
     """
         Returns the time adjustment from solar time to local clock time
