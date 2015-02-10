@@ -877,14 +877,24 @@ def svg_sundial_precision(diameter, which_half=WINTER_SPRING, sundial_typ=None, 
                             if radius:
                                 last,point = linesegment.trim_radius(last, point, (0,y_center), radius)
 
+                                if last and point:
+                                    pass
+
                                 if not last:
                                     points and gridlines.add(dwg.polyline(points, fill = 'none', **kwargs))
                                     points = []
+
+                                #if not point: 
+                                #    print ("blah")
+                                #    point=oldpoint # we need this number still for the next
+                                                   # segment. TODO, find a more elegant way
 
                             if last:
                                 points.append(last)
                             last = point
 
+                if last:
+                    points.append(last)
                 points and gridlines.add(dwg.polyline(points, fill = 'none', **kwargs))
 
             _draw_date_lines(int(minx),int(maxx), SMALLEST_TIME, radius=test_radius, **kwargs)
@@ -894,7 +904,7 @@ def svg_sundial_precision(diameter, which_half=WINTER_SPRING, sundial_typ=None, 
         # calculate the hour lines, adjusted for the equation of time.
 
         if 'radius' in kwargs:
-            radius = kwargs['radius']
+            radius = kwargs['radius']/2
             del kwargs['radius']
         else:
             radius = None
@@ -947,21 +957,20 @@ def svg_sundial_precision(diameter, which_half=WINTER_SPRING, sundial_typ=None, 
                     # make the chart circular.
 
                     if radius:
-                        oldlast = last
-                        oldpoint = point
-                        last,point = linesegment.trim_radius(last, point, (0,y_center), radius/2)
+                        last_distance = linesegment.distance2(last, (0,y_center)) if last else None
+                        point_distance = linesegment.distance2(point, (0,y_center))
+
+                        last,point = linesegment.trim_radius(last, point, (0,y_center), radius)
 
                         if not last:
                             points and gridlines.add(dwg.polyline(points, fill = 'none', **kwargs))
                             points = []
-                        else:
-                            if oldlast != last or oldpoint != point:
-                                print (oldlast, oldpoint, "--->", last, point)
-                            
                     if last:
                         points.append(last)
                     last = point
 
+        if last:
+            points.append(last)
         points and gridlines.add(dwg.polyline(points, fill = 'none', **kwargs))
 
 
@@ -1140,6 +1149,8 @@ def svg_sundial_precision(diameter, which_half=WINTER_SPRING, sundial_typ=None, 
                 gridlines.add(dwg.polyline(points, fill='none',
                                            stroke_width='0.5pt'))
             """
+            if h == -2:
+                pass #if m == 15: continue
             _timeline_at(h+m/60.0,radius=test_radius,stroke_width='0.5pt', eot=True)
     dwg.add(gridlines)
     dwg.add(labels)
