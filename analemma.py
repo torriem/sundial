@@ -62,8 +62,10 @@ def equation_of_time(day_of_year):
     """
     day_of_year = int(day_of_year)
 
-    if day_of_year in eot_cache:
-        return eot_cache[day_of_year]
+    # Let the EOTTable class do the caching.
+
+    #if day_of_year in eot_cache:
+    #    return eot_cache[day_of_year]
 
     eot_ecc = (((AVE_RADIAL_VEL*(day_of_year-2))-((AVE_RADIAL_VEL*(day_of_year-2))+360/math.pi*0.016713*math.sin(math.radians(AVE_RADIAL_VEL*(day_of_year-2))))))*MIN_PER_DEGREE
 
@@ -81,7 +83,7 @@ def equation_of_time(day_of_year):
 
     #print day_of_year, eot_ecc, e, eot_tilt, eot
 
-    eot_cache[day_of_year] = eot
+    #eot_cache[day_of_year] = eot
 
     return eot
 
@@ -112,14 +114,8 @@ def sun_rise_set(day_of_year, latitude):
 
     
 if __name__ == '__main__':
-    eot_table = EOT_Table()
-    for x in range(1,367):
-        # prime cache
-        throwaway = eot_table[x]
-
-    for x in range(1,367):
-        print ('-----')
-        print (x, equation_of_time(x), sun_declination(x))
+    #eot_table = EOT_Table()
+    for x in range(-10,367):
         print (x, eot_table[x][0], eot_table[x][1])
 
 
