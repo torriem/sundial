@@ -549,13 +549,13 @@ def svg_sundial(diameter, sundial_type=None, latitude=None, longitude=None, time
 
     #use_gridlines = dwg.use(gridlines)
 
-    _horiz_line_at(-23.45)
-    _horiz_line_at(-20)
-    _horiz_line_at(-10.4)
-    _horiz_line_at(0)
-    _horiz_line_at(10.6)
-    _horiz_line_at(20.1)
-    _horiz_line_at(23.45)
+    _horiz_line_at(-23.45, radius=test_radius)
+    _horiz_line_at(-20, radius=test_radius)
+    _horiz_line_at(-10.4, radius=test_radius)
+    _horiz_line_at(0, radius=test_radius)
+    _horiz_line_at(10.6, radius=test_radius)
+    _horiz_line_at(20.1, radius=test_radius)
+    _horiz_line_at(23.45, radius=test_radius)
 
     #if sundial_type == CYLINDRICAL:
     #    gridlines.add(dwg.line(start=_sh(-6,-23.45), end=_sh(6,-23.45)))
@@ -832,73 +832,38 @@ def svg_sundial_precision(diameter, which_half=WINTER_SPRING, sundial_typ=None, 
         else:
             eot_offset = 0
 
+        if 'radius' in kwargs:
+            radius = kwargs['radius']
+            del kwargs['radius']
+        else:
+            radius = None
+
+
         #gridlines.add(dwg.polyline(points, fill = 'none', stroke='red'))
 
         if sundial_type == CYLINDRICAL:
             gridlines.add(dwg.line(start=_sh(-6+eot_offset/60,angle), end=_sh(6+eot_offset/60,angle), **kwargs))
         else:
-            def _draw_date_lines(startx, endx, step, **kwargs):
-                if 'radius' in kwargs:
-                    radius = kwargs['radius']
-                    del kwargs['radius']
+            paths = []
+            path = []
+
+            for x in xrange(int(minx), int(maxx), SMALLEST_TIME):
+                y = dateline_func(x, angle)
+                point = (x,y)
+
+                if not y:
+                    path and paths.append(path)
+                    path = []
                 else:
-                    radius = None
+                    path.append(point)
 
-                points = []
-                last = None
-                for x in xrange(startx, int(endx),step):
-                    y = dateline_func(x, angle)
-                    if not y:
-                        # This means the sun is "off the page" as it were, so we
-                        # finish any line segment we were drawing, and skip this
-                        # x value.
-                        if last:
-                            # insert the last point we had.
-                            points.append(last)
+            path and paths.append(path)
 
-                        # points.append((x,0)) # still need this? maybe?
-                        # maybe handle edge case where points has only one element, so
-                        # it's not a line segment... in that case ignore it.
-                        points and gridlines.add(dwg.polyline(points, fill = 'none', **kwargs))
-                        points = []
-                    else:
-                        if not last:
-                            # we must work in pairs of points, so if there's no last
-                            # point, then we stash this point
+            if radius:
+                paths = linesegment.clip_paths_to_circle(paths, (0,y_center), radius)
 
-                            last = (x,y)
-                        else:
-                            # we now have a pair, last and x,y. Run the pair point through
-                            # our line segment algorithm to restrict it to a radius to
-                            # make the chart circular.
-
-                            point = (x,y)
-                            #print (last, point)
-                            if radius:
-                                last,point = linesegment.trim_radius(last, point, (0,y_center), radius)
-
-                                if last and point:
-                                    pass
-
-                                if not last:
-                                    points and gridlines.add(dwg.polyline(points, fill = 'none', **kwargs))
-                                    points = []
-
-                                #if not point: 
-                                #    print ("blah")
-                                #    point=oldpoint # we need this number still for the next
-                                                   # segment. TODO, find a more elegant way
-
-                            if last:
-                                points.append(last)
-                            last = point
-
-                if last:
-                    points.append(last)
-                points and gridlines.add(dwg.polyline(points, fill = 'none', **kwargs))
-
-            _draw_date_lines(int(minx),int(maxx), SMALLEST_TIME, radius=test_radius, **kwargs)
-            #_draw_date_lines(0,int(maxx),SMALLEST_TIME, radius=test_radius, **kwargs)
+            for path in paths:
+                gridlines.add(dwg.polyline(path, fill = 'none', **kwargs))
 
     def _timeline_at(hour, **kwargs):
         # calculate the hour lines, adjusted for the equation of time.
@@ -917,7 +882,6 @@ def svg_sundial_precision(diameter, which_half=WINTER_SPRING, sundial_typ=None, 
 
 
         # TODO: if there is no eot adjustment, just draw straight lines
-
 
         points = []
         last = None
@@ -948,11 +912,11 @@ def svg_sundial_precision(diameter, which_half=WINTER_SPRING, sundial_typ=None, 
 
         points and len(points)>1 and paths.append(points)
 
+        if radius:
+            paths = linesegment.clip_paths_to_circle(paths,(0,y_center),radius)
+
         for path in paths:
-            #new_paths = paths
-            new_paths = linesegment.clip_path_to_circle(path,(0,y_center),radius)
-            for new_path in new_paths:
-                gridlines.add(dwg.polyline(new_path, fill = 'none', **kwargs))
+            gridlines.add(dwg.polyline(path, fill = 'none', **kwargs))
 
 
     def _find_hours():
@@ -1022,7 +986,7 @@ def svg_sundial_precision(diameter, which_half=WINTER_SPRING, sundial_typ=None, 
 
         if day_of_month == 1:
             # mark the first day of the year
-            _horiz_line_at(sun,eot_offset=eot)
+            _horiz_line_at(sun,eot_offset=eot, radius=test_radius)
 
             # TODO: use css to move the anchor points rather than kludge in sun declination offsets
 
@@ -1039,11 +1003,11 @@ def svg_sundial_precision(diameter, which_half=WINTER_SPRING, sundial_typ=None, 
                                           _sh(3 + center_hour + eot/60.0,sun+1.5), text_anchor = 'middle'))
         elif mark_sundays and day_of_week == 0:
             # mark the sundays
-            _horiz_line_at(sun,eot_offset=eot,stroke_width="0.5pt",stroke="blue")
+            _horiz_line_at(sun,eot_offset=eot,stroke_width="0.5pt",stroke="blue", radius=test_radius)
         elif mark_every_days and (d % mark_every_days) == 0:
             # mark every mark_every_days number of days with a line.
             # for big charts you can mark each day.
-            _horiz_line_at(sun,eot_offset=eot,stroke_width="0.5pt")
+            _horiz_line_at(sun,eot_offset=eot,stroke_width="0.5pt", radius=test_radius)
 
     # TODO, what if minhour or maxhour wraps around (say for doing a sundial
     # that reports time in another time zone.  Correct for this.

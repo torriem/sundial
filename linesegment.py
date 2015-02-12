@@ -7,26 +7,6 @@ def distance2(point1, point2):
 
 
 def trim_radius(start, end, center, radius):
-    if not radius:
-        return (start, end)
-
-    end_distance = distance2(center, end)
-    start_distance = distance2(center, start)
-
-    if abs(start_distance - radius) < EPSILON and end_distance > radius:
-        return (start, None)
-        # start value is already pretty much on the line, end value is past it
-    elif start_distance > radius and abs(end_distance - radius) < EPSILON:
-        # start value is outside, end value is on the line
-        return (None, end)
-    elif start_distance > radius and end_distance > radius:
-        # Neither start nor end are within the radius
-        return (None, end)
-    elif radius - start_distance >= 0 and radius - end_distance >= 0:
-        # Both are within the radius
-        return (start, end)
-
-    # either start or end is outside the radius, the other is inside
 
     #TODO: optimize this math a bit, eliminate these temporary
     # variables maybe.
@@ -42,7 +22,8 @@ def trim_radius(start, end, center, radius):
     dx = x2-x1
 
     if abs(dx) < EPSILON:
-        #special case this, vertical line, manually trim it
+        # special case, vertical line, manually trim it on the
+        # y axis.
         if y2 > cy + math.sqrt(radius):
             y2 = cy + math.sqrt(radius)
         elif y2 < cy - math.sqrt(radius):
@@ -67,20 +48,16 @@ def trim_radius(start, end, center, radius):
            / \
          (1+m2)
 
-    #print nx, nx*m+n
+    return ((nx, nx*m+n))
 
-    new_distance = distance2(center, (nx,nx*m+n))
-    #print (radius, new_distance)
-
-    if start_distance > radius:
-        # entering
-        return ((nx,nx*m+n),end)
-    else:
-        # leaving
-        return (start,(nx, nx*m+n))
-
-def clip_path_to_circle(path, center, radius):
+def clip_paths_to_circle(paths, center, radius):
     """
+        Takes a list of points defining a path, and clips it into 
+        one or more line segments such that anything beyond the
+        circle defined by center and radius is clipped. Returns the
+        new line segments.
+
+        TODO: make it take a list of paths
 
         @type  path: list of tuples
         @param path: line segment, composed of 2-D tuples
@@ -90,48 +67,49 @@ def clip_path_to_circle(path, center, radius):
     """
     
     new_paths = []
-    new_path = []
-    last = None
+    for path in paths:
+        new_path = []
+        last = None
 
-    for point in path:
-        if last is None:
-            last = point
-            continue
+        for point in path:
+            if last is None:
+                last = point
+                continue
         
-        last_distance = distance2(last, center)
-        point_distance = distance2(point, center)
+            last_distance = distance2(last, center)
+            point_distance = distance2(point, center)
 
-        if last_distance > radius and point_distance > radius:
-            # should already be outside the circle
-            continue
+            if last_distance > radius and point_distance > radius:
+                # should already be outside the circle
+                continue
         
-        if last_distance > radius:
-            # entering the circle
-            last, _ = trim_radius(last, point, center, radius)
+            if last_distance > radius:
+                # entering the circle
+                last = trim_radius(last, point, center, radius)
 
-            new_path = []
-            #if last is None: print ("one")
-            new_path.append(last)
-            last = point
+                new_path = []
+                #if last is None: print ("one")
+                new_path.append(last)
+                last = point
 
-        elif point_distance > radius:
-            # leaving the circle.
-            last, trimmed_point = trim_radius(last, point, center, radius)
+            elif point_distance > radius:
+                # leaving the circle.
+                trimmed_point = trim_radius(last, point, center, radius)
+    
+                #if last is None: print ("two")
+                new_path.append(last)
+                new_path.append(trimmed_point)
 
-            #if last is None: print ("two")
-            new_path.append(last)
-            new_path.append(trimmed_point)
+                last = point
+                new_paths.append(new_path)
+                new_path = []
 
-            last = point
-            new_paths.append(new_path)
-            new_path = []
+            else:
+                #if last is None: print ("three")
+                new_path.append(last)
+                last = point
 
-        else:
-            #if last is None: print ("three")
-            new_path.append(last)
-            last = point
-
-    if new_path: new_paths.append(new_path)
+        if new_path: new_paths.append(new_path)
 
     return new_paths
         
