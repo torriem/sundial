@@ -1,9 +1,11 @@
 import math
 import vector
 
+CYLINDRICAL = 0
+FLAT = 1
 
 EPSILON = 0.00000001
-def get_function(latitude, tip, gnomon_height=1):
+def get_function(latitude, tip, gnomon_height=1, sundial_type = FLAT):
     """
         Returns a function to draw a date line at a particular
         relative sun angle, corrected for latitude, and for the
@@ -29,15 +31,43 @@ def get_function(latitude, tip, gnomon_height=1):
     if gnomon_height <=0:
         raise ValueError("Gnonon has to be greater than zero units.")
 
-    if latitude >90 or latitude <-90:
+    if sundial_type == CYLINDRICAL:
+        # if it's a cylindrical sundial, then the date line is a 
+        # straight line, with the y coordinate being a simple
+        # function of tan.
+        def cylindrical_sunangle_to_y(x, rel_sun_declination):
+            return math.tan(math.radians(rel_sun_declination))*gnomon_height
+        return cylindrical_sunangle_to_y
+
+    # otherwise we are going to get a function that calculates the date
+    # line parabola given the latitude, tip, and relative sun declination.
+    # Since this involves a number of vector calculations that only need to
+    # be made once per sundial, we calculate them all here now, make a
+    # closure, and then return a custom curve function.
+
+    # The curve is calculated by rotating a cone representing the sun's
+    # max and min declinations (23.45 to -23.45) to account for latitude
+    # and sundial tip angle (incline), and then intersecting that cone
+    # with a plane (the ground).  The resulting equation is a curve
+    # that represent the path that the gnomon's shadow would make as it
+    # sweeps across the ground.
+
+    if latitude > 90 or latitude < -90:
         raise ValueError("Latitude must be between -90.0 and 90 degrees.")
+
+    # Calculate the sum rotation vector for the cone given the
+    # latitude and tip (or incline) of the sundial.
 
     # Figure out the resulting cone rotation by rotating a unit vector
     v = (0,0,1)
+
+    # We start by assuming we're at the equator
     v = vector.rotate(v,latitude,vector.ROTATE_X)
     if not tip:
         tip = (0,0)
     
+    # Now we add in the incline or tip of the sundial to the
+    # unit vector (in both X and Y dimensions)
     v = vector.rotate(v, 90-tip[0], vector.ROTATE_X)
     v = vector.rotate(v, 90-tip[1], vector.ROTATE_Y)
 
@@ -50,7 +80,7 @@ def get_function(latitude, tip, gnomon_height=1):
     else:
         rotx = 90-math.atan(v[0]/v[1]) * 180 / math.pi
 
-    if abs(1-v[2]) < 0.0000000001:
+    if abs(1-v[2]) < EPSILON:
         roty = 0
     else:
         roty = 90-math.acos(v[2]) * 180 / math.pi
@@ -58,21 +88,10 @@ def get_function(latitude, tip, gnomon_height=1):
     #print v
     #print (rotx, roty)
 
-    return get_raw_function(rotx, roty, gnomon_height)
-
-
-
-def get_raw_function(rotx, roty, distance):
-    """
-        Returns a function that calculates the hyperbola
-        of the solar cone rotated on the x and y axis, and
-        the z intercept <distance> units above the plane.  This
-        will be an hyperbola, ellipse, or circle, depending
-        on the latitude.
-
-        By generating a function we avoid recalculating 
-        the sines and cosines for every call.
-    """
+    # Now we rotate the formula of the cone, and intersect
+    # it with a plane (z=0).  The resulting formula is a curve
+    # function, which we then return for use by the sundial 
+    # generator.
 
     # TODO, probably use an epsilon value and zero out
     # any terms that are close to zero to make the math
@@ -100,8 +119,7 @@ def get_raw_function(rotx, roty, distance):
     #cos_rotx * cos_roty * sin_roty
     #cos_roty2 + cos_rotx2 * cos_roty2
 
-    z = -distance
-
+    z = -gnomon_height
 
     def dateline_formula (x, rel_sun_declination):
         sunangle = 90 - abs(rel_sun_declination)
@@ -116,7 +134,7 @@ def get_raw_function(rotx, roty, distance):
 
         try:
             """
-            # unoptimized algebra
+            # unoptimized, raw algebra
 
             y = ( x * sin_rotx * cos_roty * sin_roty - z*cos_rotx * sin_rotx * cos_roty2 + \
                   + sign * math.sqrt \
