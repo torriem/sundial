@@ -1,4 +1,5 @@
 #!/usr/bin/python2
+from __future__ import print_function
 
 """
     Sundial calculator
@@ -19,7 +20,6 @@
 """
 
 # Python 3.3 compatibility
-from __future__ import print_function
 from six.moves import xrange
 
 import analemma
@@ -41,46 +41,24 @@ CYLINDRICAL=0
 FLAT=1
 
 NORMAL=0
-PRECISION = 1
-
 PRECISION_FULL_YEAR=1
 PRECISION_HALF_YEAR=2
+
+days= { SUMMER_FALL: (174, 358),
+        WINTER_SPRING: (-9, 174), }
 
 class Sundial(object):
 
     """
         Class to calculate the lines of a sundial.  Instead of
         drawing or setting the scale, it bases all calculations
-        on a gnomon height of 1 unit, or a distance of 1 unit
-        from the surface of the sundial.
-
+        on a specified gnomon height from the surface of the sundial, 
+        which defaults to 1 if not specified.
     """
     
     # Equation of time table to calculate time offset and sun declination
     eot_table = analemma.EOTTable()
 
-
-
-    def __init__(self, *args, **kwargs):
-        self.dateline_resolution = 10 # minutes per line segment
-        self.hourline_resolution = 4 # days per hour line
-        self.latitude = kwargs.get('latitude',0)
-        ##self.longitude = kwargs.get('longitude',0)
-        ##self.timezone = kwargs.get('timezone',0)
-        self.type_ = kwargs.get('type',FLAT)
-        self.precision_type = kwargs.get('precision_type',NORMAL)
-        #self.precision_season = kwargs.get('precision_season',SUMMER_FALL)
-        
-        self.tip = kwargs.get('tip',None)
-        # if it's cylindrical,then tip is ignored
-
-
-        self.gnomon_height = kwargs.get('gnomon_height',1)
-
-        self.set_dateline_function()
-        
-        # before doing real work, internal variables like the adjustment
-        # need to be calculated.  
 
     def date_hour_to_xy(self, day_number, rel_solar_hour):
         """
@@ -166,20 +144,30 @@ class Sundial(object):
         #TODO make type_ a slot and make this automatic
         self.dateline = dateline.get_function(self.latitude, self.tip, sundial_type=self.type_)
 
-    def get_dates(self):
-        pass
+    def day_line(self, day, startx, endx, step):
+        """
+            Generate a list of line segments that represent a day
+            curve from startx to endx (actual drawing coordinates).
+            In a flat projection, this curve will be either a 
+            parabola, hyperbola, or circle, depending on latitude.
+            In a cylindrical sundial, this line will simply be
+            a straight line from startx to endx at the y coordinate
+            returned from a TAN on the sun's declination angle.
 
-    def date_line(self, date, startx, endx, step):
-      
+        """
         lines = []
         points = []
 
         adjust, sun_angle = self.eot_table[date]
 
+        if self.type_ == CYLINDRICAL:
+            return [ [ (startx, self.dateline(startx, sun_angle)),
+                       (endx,   self.dateline(endx, sun_angle)) ] ]
+
         for x in xrange(startx, int(endx), step):
             y = self.dateline(x, sun_angle)
-            if y == None: # TODO: Is this right to append (x,0)?
-                points.append((x,0))
+            if y == None: # Is this right to append (x,0)?
+                points.append((x,0)) 
                 points and lines.append(points)
                 points = []
             else:
@@ -189,7 +177,16 @@ class Sundial(object):
 
         return lines
 
-    def hour_line(self, hour, start_day, end_day, step):
+    def hour_line_for_days(self, hour, start_day, end_day, step):
+        """
+            Generate a list of line segments marking the hour line
+            on the chart, but only between the days specified. 
+            The sun's relative declination will be looked up from
+            those days.  If a precision sundial is requested, then
+            these line segments will form part of the analemma
+            figure.
+        """
+
         # Calculate the hour lines, adjusted for the equation of time
         # if precision chart requested
 
@@ -204,13 +201,13 @@ class Sundial(object):
         for d in xrange(start_day, end_day, step):
             if d == 0: continue # not sure if this is correct, but 0 overlaps with 366
             # look up mean time adjustments (x), and also sun relative declination (y)
-            (x,y) = eot_table[d]
+            (x,sundec) = eot_table[d]
 
             if not eot: x = 0
-            x = hour + x/60.0
-            point = self.sundec_hour_to_xy(hour - adjustment ,y)
+            x = hour + x/60.0 #adjust for equation of time, if desired
+            point = self.sundec_hour_to_xy(sundec, x)
             
-            if not point: continue
+            if not point: 
                 points and lines.append(points)
                 points = []
             else:
@@ -220,5 +217,110 @@ class Sundial(object):
 
         return lines
 
+    def hour_line(self, hour, step):
+        """
+            Generate a list of line segments corresponding to the
+            hour line specified.  If precision sundial is wanted,
+            only the desired season will be drawn (half of the
+            analemma).  May be more than one line segment returned.
 
+        """
+        if self.precision_type == NORMAL:
+            if self.type_ == CYLINDER:
+                return [ [ self.sundec_hour_to_xy(-analemma.MAX_SUN_DEC, hour),
+                           self.sundec_hour_to_xy( analemma.MAX_SUN_DEC, hour) ] ]
+            else:
+                return self.hour_line_for_days(hour,1,366,step)
+        else:
+            return self.hour_line_for_days( 
+                            hour, 
+                            days[self.precision_season][0],
+                            days[self.precision_season][1],
+                            step)
+
+    def analemmatic_hour_angle(self, hour):
+        """
+            Calculate the shadow angle for a flat, analemmatic
+            sundial with a vertical, movable gnomon.  Hour
+            markers should be arranged on an ellipse.  The gnomon
+            must be adjusted for the time of year, and its position
+            relative to the center of the ellipse can be calculated
+            by the anallematic_gnomon_position() method of this
+            class.  The resulting time must be adjusted manually
+            by the equation of time.
+
+            The ellipse's width to height ratio is equal to the sine
+            of the latitude. TODO: southern latitude?
+
+            Always assumes a flat sundial, and no tip or incline
+        """
+
+        angle = math.atan(math.tan(hour * math.pi / 12) / \
+                          math.sin(self.latitude * math.pi / 180) ) * \
+                180 / math.pi
+
+        if hour > 6:
+            angle += 180
+
+        if hour > 18:
+            angle += 180
+
+        if hour < -6:
+            angle -= 180
+
+        if hour <= -18:
+            angle -= 180
+
+        return angle
+
+    def analemmatic_gnomon_position(self, ellipse_width, day):
+        """
+            Calculates the distance the gnomon needs to move on
+            the N/S axis of the ellipse, from center, for a given
+            day.
+        """
+
+        sundec = self.eot_table[day][1]
+
+        return ellipse_width/2 * math.cos(self.latitude * math.pi / 180) \
+                               * math.tan(sundec * math.pi / 180)
+
+
+
+
+    def __init__(self, *args, **kwargs):
+        """
+            
+
+        """
+        self.dateline_resolution = 10 # minutes per line segment
+        self.hourline_resolution = 4 # days per hour line
+        self.latitude = kwargs.get('latitude',0)
+
+        # Caller takes care of adjustments like this
+        ##self.longitude = kwargs.get('longitude',0)
+        ##self.timezone = kwargs.get('timezone',0)
+
+        self.type_ = kwargs.get('type',FLAT)
+        self.precision_type = kwargs.get('precision_type',NORMAL)
+        self.precision_season = kwargs.get('precision_season',SUMMER_FALL)
+        
+        self.tip = kwargs.get('tip',None)
+        # if it's cylindrical,then tip is ignored
+
+
+        self.gnomon_height = kwargs.get('gnomon_height',1)
+
+        self.set_dateline_function()
+        
+        # before doing real work, internal variables like the adjustment
+        # need to be calculated.  
+
+if __name__ == "__main__":
+    mydial = Sundial(latitude=49.71, type=FLAT)
+    print (dir(mydial))
+
+    for x in xrange(-24,25):
+        print (mydial.analemmatic_hour_angle(x))
+        
 
