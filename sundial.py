@@ -36,16 +36,23 @@ WINTER = 0
 SPRING = 0
 SUMMER = 1
 FALL = 1
+FULL_YEAR = 2
 
 CYLINDRICAL=0
 FLAT=1
 
 NORMAL=0
-PRECISION_FULL_YEAR=1
-PRECISION_HALF_YEAR=2
+PRECISION=1
 
 days= { SUMMER_FALL: (174, 358),
-        WINTER_SPRING: (-9, 174), }
+        WINTER_SPRING: (-9, 174), 
+        FULL_YEAR: (-9,358),
+      }
+
+EPSILON = 0.0001 #don't need much precision
+
+class AnalemmaticSundialError(Exception):
+    pass
 
 class Sundial(object):
 
@@ -74,9 +81,9 @@ class Sundial(object):
                                    which is 0.  ex: 1.25 is 1:15pm
 
             @rtype : tuple or None
-            @return: tuple of x,y coordinates of shadow tip on surface
-                     of sundial, if the shadow intersects the surface.
-                     If no intersection, returns None.
+            @return: tuple of x,y coordinates of shadow cast be the end of the
+                     gnomon on the on surface, relative to the surface.  If
+                     the shadow does not touch the surface, returns None
         """
         return sundec_hour_to_xy(sun_declination(day_number),rel_solar_hour)
 
@@ -115,13 +122,16 @@ class Sundial(object):
             shadow = vector.rotate(shadow, self.latitude, vector.ROTATE_X)
             #print ("after:" ,shadow)
 
-            if self.tip:
-                # rotate about the x axis if the sundial is to be tipped in the
-                # x axis (say for vertical display)
-                shadow = vector.rotate(shadow, -self.tip[0],vector.ROTATE_X)
-                # rotate about the y axis if the chart surface is tipped in the
-                # y axis direction, say for an east-facing chart
-                shadow = vector.rotate(shadow, -self.tip[1],vector.ROTATE_Y)
+            if self.rot:
+                # since we are rotating the sun instead of the surface, we apply
+                # the transformations one axis at a time, Z, Y ,X.  If we were 
+                # rotating the surface we'd apply them X, Y, Z.  Otherwise the
+                # result of the sun cone relative to the surface won't be the same.
+                if len(self.rot)>2:
+                    shadow = vector.rotate(shadow, -self.rot[2],vector.ROTATE_Z)
+                shadow = vector.rotate(shadow, -self.rot[1],vector.ROTATE_Y)
+                shadow = vector.rotate(shadow, -self.rot[0],vector.ROTATE_X)
+
 
             # if the z axis of the vector now points away from the surface,
             # it does not intersect.
@@ -131,7 +141,7 @@ class Sundial(object):
             factor = self.gnomon_height / shadow[2] # scale shadow until it touches the ground (z axis = 0)
             shadow = shadow * factor
 
-            return (shadow[0], shadow[1])
+            return (shadow[0], shadow[1]) # shadow's Z should be zero.
 
         else: # assume cylindrical
             if rel_solar_hour < -6 or rel_solar_hour > 6:
@@ -142,7 +152,42 @@ class Sundial(object):
 
     def set_dateline_function(self):
         #TODO make type_ a slot and make this automatic
-        self.dateline = dateline.get_function(self.latitude, self.tip, sundial_type=self.type_)
+        # rename this... it doesn't make sense.  Should be
+        # something like, x_sundec_to_y
+        self.dateline = dateline.get_function(self.latitude, tip = self.rot, 
+                                              gnomon_height=self.gnomon_height, 
+                                              sundial_type=self.type_)
+
+    def sundec_line(self, sundec, startx, endx, step):
+        """
+            Generate a list of line segments that represent a curve at
+            a specific sun declination, from startx to endx (actual 
+            drawing coordinates).  In a flat projection, this curve will 
+            be either a parabola, hyperbola, or circle, depending on 
+            latitude. In a cylindrical sundial, this line will simply be
+            a straight line from startx to endx at the y coordinate
+            returned from a TAN on the sun's declination angle.
+
+        """
+        lines = []
+        points = []
+
+        if self.type_ == CYLINDRICAL:
+            return [ [ (startx, self.dateline(startx, sundec)),
+                       (endx,   self.dateline(endx, sundec)) ] ]
+
+        for x in xrange(startx, int(endx), step):
+            y = self.dateline(x, sundec)
+            if y == None: # Is this right to append (x,0)?
+                points.append((x,0)) 
+                points and lines.append(points)
+                points = []
+            else:
+                points.append( (x,y) )
+
+        points and lines.append(points)
+
+        return lines
 
     def day_line(self, day, startx, endx, step):
         """
@@ -155,27 +200,7 @@ class Sundial(object):
             returned from a TAN on the sun's declination angle.
 
         """
-        lines = []
-        points = []
-
-        adjust, sun_angle = self.eot_table[date]
-
-        if self.type_ == CYLINDRICAL:
-            return [ [ (startx, self.dateline(startx, sun_angle)),
-                       (endx,   self.dateline(endx, sun_angle)) ] ]
-
-        for x in xrange(startx, int(endx), step):
-            y = self.dateline(x, sun_angle)
-            if y == None: # Is this right to append (x,0)?
-                points.append((x,0)) 
-                points and lines.append(points)
-                points = []
-            else:
-                points.append( (x,y) )
-
-        points and lines.append(points)
-
-        return lines
+        return sundec_line( self.eot_table[day][1], startx, endx, step )
 
     def hour_line_for_days(self, hour, start_day, end_day, step):
         """
@@ -201,7 +226,7 @@ class Sundial(object):
         for d in xrange(start_day, end_day, step):
             if d == 0: continue # not sure if this is correct, but 0 overlaps with 366
             # look up mean time adjustments (x), and also sun relative declination (y)
-            (x,sundec) = eot_table[d]
+            (x,sundec) = self.eot_table[d]
 
             if not eot: x = 0
             x = hour + x/60.0 #adjust for equation of time, if desired
@@ -230,7 +255,11 @@ class Sundial(object):
                 return [ [ self.sundec_hour_to_xy(-analemma.MAX_SUN_DEC, hour),
                            self.sundec_hour_to_xy( analemma.MAX_SUN_DEC, hour) ] ]
             else:
-                return self.hour_line_for_days(hour,1,366,step)
+                # only need to do half the year
+                return self.hour_line_for_days(hour,
+                                               days[SPRING_SUMMER][0],
+                                               days[SPRING_SUMMER][1],
+                                               step)
         else:
             return self.hour_line_for_days( 
                             hour, 
@@ -238,7 +267,78 @@ class Sundial(object):
                             days[self.precision_season][1],
                             step)
 
-    def analemmatic_hour_angle(self, hour):
+    def gnomon_intersect (self):
+        """
+            calculate the coordinates of the end of the shadow-casting
+            gnomon where it intersects the plane of the sundial, when
+            pointing at celestial north pole.  The coordinates are
+            relative to (0,0), which is the end of the gnomon in the
+            air.
+
+            TODO: How to indicate the gnomon is "off the page" as it were?
+        """
+
+        # will have to do some trig math here.
+        
+        # edge cases:
+        # equator
+        # north or south pole
+        # 90 degree tip
+
+        # no error checking yet here at all, no checking of edge cases
+        if self.type_ == CYLINDRICAL:
+            return (0,0) # this doesn't make sense in this context, as the gnomon
+                         # is along the axis of the cylinder, and must point at
+                         # celestial north.
+
+        # start with a vertical gnomon, then rotate it to point at celestial
+        # north pole
+
+        if self.latitude < 0:
+            lat = -90 - self.latitude
+        else:
+            lat = 90 - self.latitude
+
+        gnomon = vector.rotate([0,0,-1], lat, vector.ROTATE_X )
+        
+        if self.rot:
+            if len(self.rot) > 2:
+                gnomon = vector.rotate(gnomon, self.rot[1], vector.ROTATE_Z )
+            gnomon = vector.rotate(gnomon, self.rot[1], vector.ROTATE_Y )
+            gnomon = vector.rotate(gnomon, self.rot[0], vector.ROTATE_X )
+
+        print (gnomon)
+        factor = self.gnomon_height / gnomon[2]
+        gnomon = gnomon * factor
+        print (gnomon)
+        return None
+
+
+  
+    def __init__(self, *args, **kwargs):
+        """
+            
+
+        """
+        self.latitude = kwargs.get('latitude',0)
+
+        self.type_ = kwargs.get('type',FLAT)
+        self.precision_type = kwargs.get('precision_type',NORMAL)
+        self.precision_season = kwargs.get('precision_season',SUMMER_FALL)
+        
+        self.rot = kwargs.get('rot',None)
+        # if it's cylindrical,then tip is ignored
+
+        self.gnomon_height = kwargs.get('gnomon_height',1)
+
+        self.set_dateline_function()
+        
+
+# Should this really be a subclass or should it just be part of the
+# Sundial class?
+class AnalemmaticSundial(Sundial):
+
+    def hour_angle(self, hour):
         """
             Calculate the shadow angle for a flat, analemmatic
             sundial with a vertical, movable gnomon.  Hour
@@ -254,6 +354,13 @@ class Sundial(object):
 
             Always assumes a flat sundial, and no tip or incline
         """
+
+        if abs(self.latitude) < 0.0001:
+            # cannot create a horizontal analemmatic sundial at the
+            # equator.
+            raise AnalemmaticSundialError("An analemmatic sundial cannot be \
+created at the equator! Sundial latitude must be something other than zero.")
+
 
         angle = math.atan(math.tan(hour * math.pi / 12) / \
                           math.sin(self.latitude * math.pi / 180) ) * \
@@ -271,9 +378,15 @@ class Sundial(object):
         if hour <= -18:
             angle -= 180
 
+        if angle < 0:
+            angle += 360
+
+        if angle > 359:
+            angle = angle % 360
+
         return angle
 
-    def analemmatic_gnomon_position(self, ellipse_width, day):
+    def gnomon_position(self, day):
         """
             Calculates the distance the gnomon needs to move on
             the N/S axis of the ellipse, from center, for a given
@@ -282,45 +395,68 @@ class Sundial(object):
 
         sundec = self.eot_table[day][1]
 
-        return ellipse_width/2 * math.cos(self.latitude * math.pi / 180) \
+        return self.width/2 * math.cos(self.latitude * math.pi / 180) \
                                * math.tan(sundec * math.pi / 180)
-
-
-
-
-    def __init__(self, *args, **kwargs):
+    
+    def get_height(self):
         """
-            
-
+            Calculate the height of the analemma sundial elipse, given
+            a width.  The height is equal to the width * sin(latitude).
         """
-        self.dateline_resolution = 10 # minutes per line segment
-        self.hourline_resolution = 4 # days per hour line
-        self.latitude = kwargs.get('latitude',0)
 
-        # Caller takes care of adjustments like this
-        ##self.longitude = kwargs.get('longitude',0)
-        ##self.timezone = kwargs.get('timezone',0)
+        # ratio of height to width is sine of latitude
+        return math.sin(abs(self.latitude) * math.pi / 180) * self.width
 
-        self.type_ = kwargs.get('type',FLAT)
-        self.precision_type = kwargs.get('precision_type',NORMAL)
-        self.precision_season = kwargs.get('precision_season',SUMMER_FALL)
-        
-        self.tip = kwargs.get('tip',None)
-        # if it's cylindrical,then tip is ignored
+    def focii(self):
+        """
+            Calculate the offset of the two focii of the sundial
+            ellipse, along the east/west axis, from the center,
+            given the width.  Offset is +/-.
+        """
+        return math.sqrt((self.width/2) **2 - (self.get_height()/2) **2)
+
+    def string_length(self):
+        """
+            Calculate the length of string needed to draw an ellipse
+            around the focii using the loop of string method.
+        """
+
+        # Pythagorean theorom to calculate distance from both focii to
+        # top dead center of the ellipse, and then add in the distance
+        # between the focii and that's about the length of string you 
+        # need.
+        return math.sqrt((self.get_height()/2) **2 + self.focii() **2) * 2 + \
+               self.focii() * 2
 
 
-        self.gnomon_height = kwargs.get('gnomon_height',1)
+    def __init__ (self, *args, **kwargs):
+        super(AnalemmaticSundial,self).__init__(*args, **kwargs)
 
-        self.set_dateline_function()
-        
-        # before doing real work, internal variables like the adjustment
-        # need to be calculated.  
+        # requested width of the sundial ellipse
+        self.width = kwargs.get('width',1)
+
+
+
 
 if __name__ == "__main__":
-    mydial = Sundial(latitude=49.71, type=FLAT)
-    print (dir(mydial))
 
-    for x in xrange(-24,25):
-        print (mydial.analemmatic_hour_angle(x))
+    # some testing.
+    mydial1 = AnalemmaticSundial(latitude=49.71, type=FLAT, width=100)
+    mydial2 = AnalemmaticSundial(latitude=-49.71, type=FLAT)
+    mydial3 = AnalemmaticSundial(latitude=0.1, type=FLAT)
+
+    for x in xrange(25):
+        print (mydial1.hour_angle(x), mydial2.hour_angle(x), 
+               mydial3.hour_angle(x))
         
+    print ()
+
+    print (mydial1.get_height())
+    print (mydial1.focii())
+    print (mydial1.string_length())
+
+    print ()
+
+    mydial1 = Sundial(latitude = 40, rot = [15,-15],type = FLAT)
+    print ( mydial1.gnomon_intersect() )
 
