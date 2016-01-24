@@ -381,6 +381,9 @@ def svg_sundial_precision(diameter,
         if (_sh(h-adjustment,end_angle) and _sh(h-adjustment,start_angle)):
             gridlines.add(dwg.line(start=_sh(h-adjustment,end_angle),end=_sh(h-adjustment,start_angle), stroke_width='1.5pt'))
 
+            print ("intersect: %f, %f" % _sh(0,end_angle))
+            print ("intersect: %f, %f" % sd.gnomon_intersect())
+
 
         #break
 
