@@ -59,28 +59,26 @@ def get_function(latitude, tip, gnomon_height=1, sundial_type = FLAT):
     # latitude and tip (or incline) of the sundial.
 
     # Figure out the resulting cone rotation by rotating a unit vector
-    v = (0,0,1)
+    # I'm not sure why this unit vector has to be in the X direction, but
+    # this is the only way I could get all the tip[] transforms to apply
+    # in a way that would give us curves consistent with the vector
+    # calculations used in the Sundial class.
+    v = (1,0,0)
 
     # We start by assuming we're at the equator
-    v = vector.rotate(v,latitude,vector.ROTATE_X)
-
-
-    #v = vector.rotate(v, 90, vector.ROTATE_X)
-    #v = vector.rotate(v, 90, vector.ROTATE_Y)
+    v = vector.rotate(v,90-latitude,vector.ROTATE_Z)
 
     if not tip:
         tip = (0,0)
     
     # Now we add in the incline or tip of the sundial to the
     # unit vector (in both X and Y dimensions)
-    # TODO: This isn't quite right... why are we rotating by 90-tip?
-    # and is this the right order when we start tipping things around?
     
-    v = vector.rotate(v, 90-tip[0], vector.ROTATE_X)
-    v = vector.rotate(v, 90-tip[1], vector.ROTATE_Y)
-
     if len(tip)>2:
-        v = vector.rotate(v, 90-tip[2], vector.ROTATE_Z)
+        v = vector.rotate(v, tip[2], vector.ROTATE_X) #Z is really X.??
+
+    v = vector.rotate(v, tip[1], vector.ROTATE_Y) #Y
+    v = vector.rotate(v, tip[0], vector.ROTATE_Z) #Z is really X in terms of tip?
 
 
     if abs(v[0]) < EPSILON and abs(v[1]) < EPSILON:

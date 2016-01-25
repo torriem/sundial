@@ -127,10 +127,10 @@ class Sundial(object):
                 # the transformations one axis at a time, Z, Y ,X.  If we were 
                 # rotating the surface we'd apply them X, Y, Z.  Otherwise the
                 # result of the sun cone relative to the surface won't be the same.
-                shadow = vector.rotate(shadow, -self.rot[0],vector.ROTATE_X)
-                shadow = vector.rotate(shadow, -self.rot[1],vector.ROTATE_Y)
                 if len(self.rot)>2:
                     shadow = vector.rotate(shadow, -self.rot[2],vector.ROTATE_Z)
+                shadow = vector.rotate(shadow, -self.rot[1],vector.ROTATE_Y)
+                shadow = vector.rotate(shadow, -self.rot[0],vector.ROTATE_X)
 
 
             # if the z axis of the vector now points away from the surface,
@@ -308,10 +308,10 @@ class Sundial(object):
         gnomon = vector.rotate([0,0,-1], lat, vector.ROTATE_X )
         
         if self.rot:
-            gnomon = vector.rotate(gnomon, self.rot[0], vector.ROTATE_X )
-            gnomon = vector.rotate(gnomon, self.rot[1], vector.ROTATE_Y )
             if len(self.rot) > 2:
                 gnomon = vector.rotate(gnomon, self.rot[1], vector.ROTATE_Z )
+            gnomon = vector.rotate(gnomon, self.rot[1], vector.ROTATE_Y )
+            gnomon = vector.rotate(gnomon, self.rot[0], vector.ROTATE_X )
 
         factor = self.gnomon_height / gnomon[2]
         gnomon = gnomon * factor
