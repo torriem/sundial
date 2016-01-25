@@ -267,12 +267,6 @@ class Sundial(object):
                             days[self.precision_season][1],
                             step)
 
-    def center_hour (self):
-        """
-            after transforming the sundial, what will be the center
-            hour?
-        """
-
     def gnomon_intersect (self):
         """
             calculate the coordinates of the end of the shadow-casting
@@ -305,17 +299,47 @@ class Sundial(object):
         else:
             lat = 90 - self.latitude
 
-        gnomon = vector.rotate([0,0,-1], lat, vector.ROTATE_X )
+        gnomon = vector.rotate((0,0,-1), lat, vector.ROTATE_X )
         
         if self.rot:
             if len(self.rot) > 2:
-                gnomon = vector.rotate(gnomon, self.rot[1], vector.ROTATE_Z )
+                gnomon = vector.rotate(gnomon, -self.rot[2], vector.ROTATE_Z )
             gnomon = vector.rotate(gnomon, self.rot[1], vector.ROTATE_Y )
             gnomon = vector.rotate(gnomon, self.rot[0], vector.ROTATE_X )
+
+        if gnomon[2] < EPSILON:
+            # No intersection with the ground
+            return None
 
         factor = self.gnomon_height / gnomon[2]
         gnomon = gnomon * factor
         return (-gnomon[0], -gnomon[1])
+
+    def center_hour(self):
+        """
+            Calculate the solar hour when when the shadow ray is completely
+            perpendicular to the chart's surface.  In other words when the sun
+            is directly over the surface.  For a flat surface on the ground, 
+            this will always be 0 (solar noon).
+        """
+        if self.type_ == CYLINDRICAL:
+            return 0
+            # TODO allow cylindrical projects to be rotated about gnomon
+        
+        # imagine a pole pointing straight up from a face.  Now rotate
+        # the face in the direction it will be facing.  Now we determine
+        # the angle of the X component (along the Y axis). This will be
+        # the solar angle when the shadow is completely perpendicular to
+        # the surface.  In other words, the center of the chart.
+
+        temp = vector.rotate( (0,0,1), self.rot[0], vector.ROTATE_X)
+        temp = vector.rotate( temp, self.rot[1], vector.ROTATE_Y)
+        temp = vector.rotate( temp, self.rot[2], vector.ROTATE_Z)
+
+        # calculate angle of the X component (along the Y axis)
+        return math.degrees(math.asin(temp[0])) / 15 #15 degres/hour
+    
+        
 
 
   
