@@ -5,7 +5,7 @@ CYLINDRICAL = 0
 FLAT = 1
 
 EPSILON = 0.00000001
-def get_function(latitude, tip, gnomon_height=1, sundial_type = FLAT):
+def get_function(latitude, tip, gnomon_height=1):
     """
         Returns a function to draw a date line at a particular
         relative sun angle, corrected for latitude, and for the
@@ -30,14 +30,6 @@ def get_function(latitude, tip, gnomon_height=1, sundial_type = FLAT):
     """
     if gnomon_height <=0:
         raise ValueError("Gnonon has to be greater than zero units.")
-
-    if sundial_type == CYLINDRICAL:
-        # if it's a cylindrical sundial, then the date line is a 
-        # straight line, with the y coordinate being a simple
-        # function of tan.
-        def cylindrical_sunangle_to_y(x, rel_sun_declination):
-            return math.tan(math.radians(rel_sun_declination))*gnomon_height
-        return cylindrical_sunangle_to_y
 
     # otherwise we are going to get a function that calculates the date
     # line parabola given the latitude, tip, and relative sun declination.

@@ -38,6 +38,8 @@ import numpy as np
 #TODO: Edge cases: equator,vertical east or west facing (chart should be vertical)
 #                  north and south poles. Figure out how to center chart, size
 
+CYLINDRICAL=0
+FLAT=1
 
 
 SMALLEST_TIME = 10 # smallest date line segments in minutes
@@ -85,12 +87,17 @@ def svg_sundial_precision(diameter,
 
     year = datetime.datetime.now().year
 
-    sd = sundial.Sundial (latitude = latitude, type = sundial_type,
-                          precision_type = precision_type,
-                          precision_season = which_half, 
-                          gnomon_height = diameter,
-                          rot = tip,
-                          coord = sundial.SVG)
+    if sundial_type == FLAT:
+        make_sundial = sundial.FlatSundial
+    else:
+        make_sundial = sundial.CylindricalSundial
+
+    sd = make_sundial (latitude = latitude,
+                       precision_type = precision_type,
+                       precision_season = which_half, 
+                       gnomon_height = diameter,
+                       rot = tip,
+                       coord = sundial.SVG)
 
     if not longitude is None and not timezone is None:
         adjustment=(timezone * 15 - longitude)/15
@@ -105,7 +112,7 @@ def svg_sundial_precision(diameter,
 
     # customize things based on projection requested.
     y_offset=0.5
-    if sundial_type == sundial.FLAT:
+    if sundial_type == FLAT:
         width = 9*diameter
         height = 5*diameter
     
@@ -223,7 +230,7 @@ def svg_sundial_precision(diameter,
 
         #gridlines.add(dwg.polyline(points, fill = 'none', stroke='red'))
 
-        if sundial_type == sundial.CYLINDRICAL:
+        if sundial_type == CYLINDRICAL:
             gridlines.add(dwg.line(start=_sh(-6+eot_offset/60,angle), end=_sh(6+eot_offset/60,angle), **kwargs))
         else:
 
@@ -261,7 +268,7 @@ def svg_sundial_precision(diameter,
 
 
     def _find_hours():
-        if sundial_type == sundial.CYLINDRICAL:
+        if sundial_type == CYLINDRICAL:
             return (-6,6)
         
         minhour = 0
@@ -278,7 +285,7 @@ def svg_sundial_precision(diameter,
 
         return (minhour,maxhour+2)
     
-    if sundial_type != sundial.CYLINDRICAL:
+    if sundial_type != CYLINDRICAL:
         minhour, maxhour = _find_hours()
     else:
         minhour=-6
@@ -287,12 +294,12 @@ def svg_sundial_precision(diameter,
     print (minhour, maxhour)
     # place line-up marks so the cylinder's rotation can compensate
     # for the difference between solar noon and clock noon.
-    if sundial_type == sundial.CYLINDRICAL:
+    if sundial_type == CYLINDRICAL:
         gridlines.add(dwg.line(start=_sh(adjustment,23.45), end=_sh(adjustment,29), stroke_width='0.5pt'))
         gridlines.add(dwg.line(start=_sh(adjustment,-23.45), end=_sh(adjustment,-29), stroke_width='0.5pt'))
         # Other charts have this compensation built in
 
-    if sundial_type == sundial.FLAT:
+    if sundial_type == FLAT:
         # mark the place and length of the gnomon
         gridlines.add(dwg.line(start=(-width/50,0),end=(width/50,0), stroke_width='0.5pt'))
         gridlines.add(dwg.line(start=(0,0),end=(0,diameter), stroke_width='0.5pt'))
@@ -321,7 +328,7 @@ def svg_sundial_precision(diameter,
             date = datetime.datetime.strptime("%d %d" % (year-1,d+366), '%Y %j', )
         else:
             date = datetime.datetime.strptime("%d %d" % (year,d), '%Y %j', )
-        (eot,sun) = sd.eot_table[d]
+        (eot,sun) = sundial.eot_table[d]
         
         eot = 0
 
@@ -394,8 +401,6 @@ def svg_sundial_precision(diameter,
         if hour_mark and gnomon_intersect:
             gridlines.add(dwg.line(start=hour_mark,end=gnomon_intersect, stroke_width='1.5pt'))
             angle = math.degrees(math.atan2(-hour_mark[0]+gnomon_intersect[0],hour_mark[1]-gnomon_intersect[1])) + 180
-            print ("hour %f is %f." % (h-adjustment,angle))
-            print (sd.hour_angle(h-adjustment))
         #break
 
         if h == maxhour-1: continue
@@ -404,8 +409,6 @@ def svg_sundial_precision(diameter,
         for m in range(15,60,15):
             _timeline_at(h+m/60.0,radius=test_radius,stroke_width='0.5pt', eot=True)
 
-    print ('start angle is %f' % start_angle)
-    print ('end angle is %f' % end_angle)
 
     #intersect = _sh(0,end_angle)
     #if intersect: print ("intersect: %f, %f" % intersect)
@@ -550,11 +553,11 @@ if __name__ == "__main__":
     #    print ("or vertical projection.")
     #    sys.exit(1)
 
-    sundial_type = sundial.CYLINDRICAL
+    sundial_type = CYLINDRICAL
 
     if args.type:
         if args.type.lower() == 'flat':
-            sundial_type = sundial.FLAT
+            sundial_type = FLAT
     
 
     if args.precision:
