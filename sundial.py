@@ -44,6 +44,8 @@ FLAT=1
 NORMAL=0
 PRECISION=1
 
+SVG=1
+
 days= { SUMMER_FALL: (174, 358),
         WINTER_SPRING: (-9, 174), 
         FULL_YEAR: (-9,358),
@@ -61,6 +63,10 @@ class Sundial(object):
         drawing or setting the scale, it bases all calculations
         on a specified gnomon height from the surface of the sundial, 
         which defaults to 1 if not specified.
+
+        At present coordinates go from upper-left to lower-right. This
+        should probably by changed to be natural coordinates. We can
+        always convert later for SVG generation.
     """
     
     # Equation of time table to calculate time offset and sun declination
@@ -141,14 +147,14 @@ class Sundial(object):
             factor = self.gnomon_height / shadow[2] # scale shadow until it touches the ground (z axis = 0)
             shadow = shadow * factor
 
-            return (shadow[0], shadow[1]) # shadow's Z should be zero.
+            return (shadow[0], self.y_flip * shadow[1]) # shadow's Z should be zero.
 
         else: # assume cylindrical
             if rel_solar_hour < -6 or rel_solar_hour > 6:
                 return None
 
             return (self.gnomon_height * rel_solar_hour * math.pi / 24, 
-                    self.gnomon_height * math.tan(math.radians(sun_dec))/2)
+                    self.y_flip * self.gnomon_height * math.tan(math.radians(sun_dec))/2)
 
     def set_dateline_function(self):
         #TODO make type_ a slot and make this automatic
@@ -169,6 +175,9 @@ class Sundial(object):
             returned from a TAN on the sun's declination angle.
 
         """
+
+        # TODO: bring line function stuff into this method, make cylindrical
+        # sundials a different class
         lines = []
         points = []
 
@@ -183,7 +192,7 @@ class Sundial(object):
                 points and lines.append(points)
                 points = []
             else:
-                points.append( (x,y) )
+                points.append( (x, self.y_flip * y) )
 
         points and lines.append(points)
 
@@ -272,18 +281,18 @@ class Sundial(object):
             calculate the coordinates of the end of the shadow-casting
             gnomon where it intersects the plane of the sundial, when
             pointing at celestial north pole.  The coordinates are
-            relative to (0,0), which is the end of the gnomon in the
-            air.
+            relative to (0,0) which are the coordinates of the tip of the
+            gnomon in the air, self.gnomon_height above the chart, all
+            relative to the chart itself.
 
             TODO: How to indicate the gnomon is "off the page" as it were?
+                  And calculate the angle of the gnomon and how it should
+                  be placed relative to the chart.
         """
 
-        # will have to do some trig math here.
-        
         # edge cases:
-        # equator
-        # north or south pole
-        # 90 degree tip
+        # no intersection (tipped, or at equator)
+        # straight up (north or south pole, or tipped)
 
         # no error checking yet here at all, no checking of edge cases
         if self.type_ == CYLINDRICAL:
@@ -299,7 +308,7 @@ class Sundial(object):
         else:
             lat = 90 - self.latitude
 
-        gnomon = vector.rotate((0,0,-1), lat, vector.ROTATE_X )
+        gnomon = vector.rotate((0,0,-1*self.y_flip), lat, vector.ROTATE_X )
         
         if self.rot:
             if len(self.rot) > 2:
@@ -307,13 +316,13 @@ class Sundial(object):
             gnomon = vector.rotate(gnomon, self.rot[1], vector.ROTATE_Y )
             gnomon = vector.rotate(gnomon, self.rot[0], vector.ROTATE_X )
 
-        if gnomon[2] < EPSILON:
+        if abs(gnomon[2]) < EPSILON:
             # No intersection with the ground
             return None
 
         factor = self.gnomon_height / gnomon[2]
         gnomon = gnomon * factor
-        return (-gnomon[0], -gnomon[1])
+        return (-gnomon[0], self.y_flip * -gnomon[1])
 
     def center_hour(self):
         """
@@ -337,11 +346,58 @@ class Sundial(object):
         temp = vector.rotate( temp, self.rot[2], vector.ROTATE_Z)
 
         # calculate angle of the X component (along the Y axis)
+        # TODO: test this center hour function better.
+        if temp[1] < 0: sign= -1
+        else: sign = 1
+
+        print ("center hour", temp)
+
         return math.degrees(math.asin(temp[0])) / 15 #15 degres/hour
     
+    def hour_angle (self, hour):
+        """
+            Returns the uncorrected shadow angle from the point on the chart
+            where the gnomon intersects the chart, where 0 degrees is the top
+            of the chart, and angle is measured like a compass.
+            
+            For cylindrical sundials we'll just return 15 degrees * angle.
+
+            Returns None if the chart is parallel to the gnomon (equator, for
+            example).
+        """
+
+        if self.type_ == CYLINDRICAL:
+            # TODO account for any rotation when we allow that
+            return hour * 15
+
+        if not self.gnomon_intersect():
+            # shadow angles don't make sense in this case, at least in
+            # terms of a rotational angle.
+            return None
+
+        v = (1,0,0) # start vector selected by trial and error... It didn't
+                    # give me the expected results when I used 0,1,0. Dunno
+                    # why not. Maybe my vector rotating math is all off.  Or
+                    # maybe my frames of reference aren't right.  But the
+                    # result is right so I won't mess with it.
+
+        # hour vector at the north pole where things are circular
+        v = vector.rotate(v, hour*15, vector.ROTATE_Z)
+
+        # rotate to what it will look like at our latitude
+        v = vector.rotate(v, -90+self.latitude, vector.ROTATE_X)
+
+        # now rotate the chart to it's desired orientation
+        v = vector.rotate(v, -self.rot[2], vector.ROTATE_Z)
+        v = vector.rotate(v, -self.rot[1], vector.ROTATE_Y)
+        v = vector.rotate(v, -self.rot[0], vector.ROTATE_X)
+
+        angle = 90-math.degrees(math.atan2(v[0],v[1]))
+        if angle < 0: angle += 360
+
+        return angle
+
         
-
-
   
     def __init__(self, *args, **kwargs):
         """
@@ -358,6 +414,19 @@ class Sundial(object):
         # if it's cylindrical,then tip is ignored
 
         self.gnomon_height = kwargs.get('gnomon_height',1)
+
+        # Are we using a normal or SVG coordinate system?
+        if kwargs.get('coord',NORMAL) == SVG:
+            # Y is positive in the down direction
+            print ('SVG coordinates')
+            self.y_flip = 1
+        else:
+            print ('Normal coordinates')
+            print (kwargs['coord'])
+
+            # Y is negative in the down direction (normal coordinates)
+            self.y_flip = -1
+        
 
         self.set_dateline_function()
         
@@ -391,7 +460,7 @@ created at the equator! Sundial latitude must be something other than zero.")
 
 
         angle = math.atan(math.tan(hour * math.pi / 12) / \
-                          math.sin(self.latitude * math.pi / 180) ) * \
+                          math.sin(self.radians(self.latitude) ) ) * \
                 180 / math.pi
 
         if hour > 6:

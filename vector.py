@@ -6,10 +6,12 @@ import copy
     shadow location based on the sun's rays in the sundial
 """
 
+# Standard unit vectors 
 ROTATE_X = numpy.array([1,0,0], dtype=numpy.float64, copy=False)
 ROTATE_Y = numpy.array([0,1,0], dtype=numpy.float64, copy=False)
 ROTATE_Z = numpy.array([0,0,1], dtype=numpy.float64, copy=False)
 
+# rotation matrix cache
 cache_x = {}
 cache_y = {}
 cache_z = {}
@@ -17,18 +19,16 @@ cache_z = {}
 def rotation_matrix(direction, angle):
     """
         @type  direction: list or tuple
-        @param direction: one of ROTATE_X, ROTATE_Y, or ROTATE_Z
-                          Specifies the axis of rotation
+        @param direction: Specifies the axis of rotation, must be
+                          a normalized (unit) vector.
 
         @type  angle: number
-        @param angle: rotation angle in radians
+        @param angle: rotation angle in DEGREES
 
         @rtype : numpy.array
         @return: rotation matrix for specified axis and angle
 
     """
-    #sina = math.sin(angle)
-    #cosa = math.cos(angle)
     # assume direction is normalized unit vector already
     
     # to speed up the drawing, we cache these matrices
@@ -39,31 +39,14 @@ def rotation_matrix(direction, angle):
     if direction is ROTATE_Z and angle in cache_z:
         return cache_z[angle]
 
-    # copy the vector because we want to preserve the identities
-    # of ROTATE_X and ROTATE_Y and this code would modify those
-    # arrays.
-
-    #_direction = numpy.empty_like(direction)
-    #_direction[:] = direction
-    #numpy.copyto(_direction, direction)
-
-    #_direction = copy.copy(direction) # necessary?
-
-    """
-    # This seems fastest
-    _direction = numpy.array(direction)
-
-    R = numpy.diag([cosa, cosa, cosa])
-    R += numpy.outer(_direction, _direction) * (1.0 - cosa)
-    _direction *= sina
-    R += numpy.array([[ 0.0,         -_direction[2],  _direction[1]],
-                      [ _direction[2], 0.0,          -_direction[0]],
-                      [-_direction[1], _direction[0],  0.0]])
-    """
     axis = numpy.array(direction)
-    nangle = numpy.array(angle)
+
+    # not sure why I wrap this in a numpy array
+    nangle = numpy.array(math.radians(angle))
+    
     a = math.cos(nangle/2.0)
     b,c,d = -axis * math.sin(nangle/2.0)
+    
     aa,bb,cc,dd = a*a, b*b, c*c, d*d
     bc,ad,ac,ab,bd,cd = b*c, a*d, a*c, a*b, b*d, c*d
     
@@ -92,7 +75,7 @@ def rotation_matrix(direction, angle):
 def rotate(vector, angle, rotation):
     """
         @type  vector: tuple or list of 3 numbers
-        @param vector: a 3-d vector, possibly non-normalized
+        @param vector: a 3-d vector, normalized
 
         @type  angle: number
         @param angle: rotation angle in DEGREES
@@ -104,8 +87,8 @@ def rotate(vector, angle, rotation):
         @rparam: the rotated vector
     """
 
-    # numpy/brute force version
-    rotation = rotation_matrix(rotation,math.radians(angle))
+    rotation = rotation_matrix(rotation,angle)
+
     return numpy.dot(rotation,vector)
     
 

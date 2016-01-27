@@ -89,7 +89,8 @@ def svg_sundial_precision(diameter,
                           precision_type = precision_type,
                           precision_season = which_half, 
                           gnomon_height = diameter,
-                          rot = tip)
+                          rot = tip,
+                          coord = sundial.SVG)
 
     if not longitude is None and not timezone is None:
         adjustment=(timezone * 15 - longitude)/15
@@ -108,8 +109,10 @@ def svg_sundial_precision(diameter,
         width = 9*diameter
         height = 5*diameter
     
-        if tip: center_hour = 0 + tip[1]/15
-        else: center_hour = 0
+        print ("Center hour is: %f" % sd.center_hour())
+
+        center_hour = sd.center_hour() - adjustment
+
         angle = -23.45
         # if we're near the arctic circle, some of the dates never touch
         # the sundial!  TODO: What about upside down charts?
@@ -122,6 +125,8 @@ def svg_sundial_precision(diameter,
 
         bottom = _sh(center_hour,23.45)
         middle = (top[1]-bottom[1])/2+bottom[1]
+        print ('bottom is ', bottom)
+        print ('top is ', top)
 
         #print (top[1],abs(middle),bottom[1])
         #print (height)
@@ -171,6 +176,7 @@ def svg_sundial_precision(diameter,
     height = height * 1.25
 
 
+    print (size, minx, miny, width, height)
     dwg = svgwrite.Drawing('/tmp/sundial.svg', size=size)
     dwg.viewbox(minx=minx,miny=miny,width=width,height=height)
 
@@ -278,6 +284,7 @@ def svg_sundial_precision(diameter,
         minhour=-6
         maxhour=7
 
+    print (minhour, maxhour)
     # place line-up marks so the cylinder's rotation can compensate
     # for the difference between solar noon and clock noon.
     if sundial_type == sundial.CYLINDRICAL:
@@ -292,6 +299,9 @@ def svg_sundial_precision(diameter,
 
 
         # if the chart is inverted, we have to use negative angles
+        # TODO this isn't quite right with the tip in there. Instead, measure
+        # distance from +/- 23.45 to gnomon_intersect and choose the shortest one
+
         if tip and (tip[0] + latitude) > 90 or latitude < 0:
             start_angle = -23.45
             end_angle = -90
@@ -349,7 +359,9 @@ def svg_sundial_precision(diameter,
 
     # start in the center of the chart and go out in either direction.  In other words,
     # the hour mark 12 + adjustment is center?
-   
+
+    gnomon_intersect = sd.gnomon_intersect()
+
     for h in range(minhour,maxhour):
     #for h in range(-1,1):
         hourlabel_pos = _sh(h-adjustment,-25)
@@ -377,13 +389,13 @@ def svg_sundial_precision(diameter,
         # calculate the hour lines, adjusted for the equation of time.
         _timeline_at(h,radius=test_radius,eot=True)
 
-        # Draw radial lines from shadow center to chart, if shadow center exists
-        if (_sh(h-adjustment,end_angle) and _sh(h-adjustment,start_angle)):
-            gridlines.add(dwg.line(start=_sh(h-adjustment,end_angle),end=_sh(h-adjustment,start_angle), stroke_width='1.5pt'))
-            #print ("intersect: %f, %f" % _sh(0,end_angle))
-            #print ("intersect: %f, %f" % sd.gnomon_intersect())
+        hour_mark = _sh(h-adjustment,start_angle)
 
-
+        if hour_mark and gnomon_intersect:
+            gridlines.add(dwg.line(start=hour_mark,end=gnomon_intersect, stroke_width='1.5pt'))
+            angle = math.degrees(math.atan2(-hour_mark[0]+gnomon_intersect[0],hour_mark[1]-gnomon_intersect[1])) + 180
+            print ("hour %f is %f." % (h-adjustment,angle))
+            print (sd.hour_angle(h-adjustment))
         #break
 
         if h == maxhour-1: continue
@@ -391,6 +403,15 @@ def svg_sundial_precision(diameter,
         # mark off the 15 minute intervals between hours
         for m in range(15,60,15):
             _timeline_at(h+m/60.0,radius=test_radius,stroke_width='0.5pt', eot=True)
+
+    print ('start angle is %f' % start_angle)
+    print ('end angle is %f' % end_angle)
+
+    #intersect = _sh(0,end_angle)
+    #if intersect: print ("intersect: %f, %f" % intersect)
+    #intersect = sd.gnomon_intersect()
+    #if intersect: print ("intersect: %f, %f" % intersect)
+
     dwg.add(gridlines)
     dwg.add(labels)
     dwg.add(small_labels)
@@ -453,10 +474,10 @@ if __name__ == "__main__":
                         help = 'Specify which projection to generate. One of flat, inclined, or cylindrical.  Default is cylindrical.  A flat chart requires that you also specify the latitude arguement.',
                         )
 
-    parser.add_argument('--rotate', '-r', metavar = 'X_Y',
+    parser.add_argument('--rotate', '-r', metavar = 'X_Y_Z',
                         action='store',
                         type=rotate_tuple,
-                        help = 'When projecting flat, rotate projection from flat by tuple x,y'
+                        help = 'When projecting flat, rotate projection from flat by tuple x,y,z'
                         )
 
     parser.add_argument('--season', '-s', metavar='SEASON',
@@ -549,7 +570,8 @@ if __name__ == "__main__":
                                 precision_type,
                                 precision_season=args.season,
                                 mark_every_days=args.mark_every_days, 
-                                tip = args.rotate)
+                                tip = args.rotate,
+                               )
 
     if not args.output:
         print(dwg.tostring())
