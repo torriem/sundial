@@ -58,9 +58,28 @@ class AnalemmaticSundialError(SundialError):
     pass
 
 class Base(object):
+    """
+    Base sundial class that contains the few attributes common
+    to all types of sundials including latitude, the gnomon height,
+    and the coordinate system to use.
+
+    """
+
     def __init__(self, *args, **kwargs):
         """
-            
+        kwarg gnomon_height: The height of the gnomon's tip, or axis
+                             depending on what kind of sundial it is,
+                             above the surface of the sundial.
+        type  gnomon_height: number
+
+        kwarg latitude: Latitude the sundial is intended to be placed at,
+                        between -90 and 90 degrees
+        type  latitude: number
+
+        kwarg coord: Coordinate system to use, either NORMAL (0) or SVG(1).
+                     Normal is -x,y to x,-y (conventional coordinate space),
+                     SVG is -x,-y to x,y, used by SVG and screen coordinates.
+        type  coord: NORMAL, SVG, 0, or 1
 
         """
         self.gnomon_height = kwargs.get('gnomon_height',1)
@@ -83,6 +102,13 @@ class Base(object):
 
 class CylindricalSundial(Base):
     """
+    Class to calculate the lines of a cylindrical sundial.  The
+    markings should wrap around the inner surface of the cylinder.
+
+    Instead of drawing or setting the scale, it bases all calculations
+    on a specified gnomon height from the surface of the sundial, 
+    which defaults to 1 if not specified.
+
     """
     def date_hour_to_xy(self, day_number, rel_solar_hour):
         """
@@ -187,6 +213,7 @@ class CylindricalSundial(Base):
             (x,sundec) = eot_table[d]
 
             if not eot: x = 0
+
             x = hour + x/60.0 #adjust for equation of time, if desired
             point = self.sundec_hour_to_xy(sundec, x)
             
@@ -263,8 +290,21 @@ class CylindricalSundial(Base):
 
     def __init__(self, *args, **kwargs):
         """
-            
+        @type  rot: tuple of three numbers
+        @kwarg rot: translation in three axis, one at a time in
+                    degrees, first in X, then Y, then Z
 
+        @type  precision_type: one of NORMAL or PRECISION or 0 or 1
+        @kwarg precision_type: indicate whether chart includes equation
+                               of time adjustments in the markings
+
+        @type  precision_season: one of WINTER, SPRING, WINTER_SPRING,
+                                 SUMMER, FALL, SUMMER_FALL, FULL_YEAR,
+                                 0, 1 or 2
+        @kwarg precision_season: indicates which season to generate the
+                                 eot-corrected hour lines for.
+       
+        See sundial Base constructor for more kwargs
         """
         super(CylindricalSundial,self).__init__(*args, **kwargs)
         self.rot = kwargs.get('rot',None)
@@ -277,14 +317,10 @@ class CylindricalSundial(Base):
 class FlatSundial(Base):
 
     """
-        Class to calculate the lines of a sundial.  Instead of
-        drawing or setting the scale, it bases all calculations
-        on a specified gnomon height from the surface of the sundial, 
-        which defaults to 1 if not specified.
-
-        At present coordinates go from upper-left to lower-right. This
-        should probably by changed to be natural coordinates. We can
-        always convert later for SVG generation.
+    Class to calculate the lines of a flat sundial.  Instead of
+    drawing or setting the scale, it bases all calculations
+    on a specified gnomon height from the surface of the sundial, 
+    which defaults to 1 if not specified.
     """
     
     @property
@@ -294,46 +330,63 @@ class FlatSundial(Base):
     @latitude.setter
     def latitude(self, new_latitude):
         self._latitude = new_latitude
-        self.set_dateline_function()
+        if not hasattr(self,"_rot"): return
+
+        # if we already have latitude and rot set, go ahead and
+        # regenerate the dateline function
+        self._set_dateline_function()
+
+    @property
+    def rot(self):
+        return self._rot
+
+    @rot.setter
+    def rot(self, new_rotation):
+        self._rot = new_rotation
+        if not hasattr(self,"_latitude"): return
+
+        # if we already have latitude and rot set, go ahead and
+        # regenerate the dateline function
+        self._set_dateline_function()
  
     def date_hour_to_xy(self, day_number, rel_solar_hour):
         """
-            Based on the day number, and the solar time, where the time
-            is relative to solar noon, being 0.  For example, solar 7am
-            is -5, 4pm is 4.
+        Based on the day number, and the solar time, where the time
+        is relative to solar noon, being 0.  For example, solar 7am
+        is -5, 4pm is 4.
 
-            @type  day_number: integer
-            @param day_number: day number from 1 to 366
+        @type  day_number: integer
+        @param day_number: day number from 1 to 366
 
-            @type  rel_solar_hour: float
-            @param rel_solar_hour: time in hours, relative to solar noon
-                                   which is 0.  ex: 1.25 is 1:15pm
+        @type  rel_solar_hour: float
+        @param rel_solar_hour: time in hours, relative to solar noon
+                               which is 0.  ex: 1.25 is 1:15pm
 
-            @rtype : tuple or None
-            @return: tuple of x,y coordinates of shadow cast be the end of the
-                     gnomon on the on surface, relative to the surface.  If
-                     the shadow does not touch the surface, returns None
+        @rtype : tuple or None
+        @return: tuple of x,y coordinates of shadow cast be the end of the
+                 gnomon on the on surface, relative to the surface.  If
+                 the shadow does not touch the surface, returns None
         """
         return sundec_hour_to_xy(sun_declination(day_number),rel_solar_hour)
 
     def sundec_hour_to_xy(self, sun_dec, rel_solar_hour):
         """
-            Based on the relative solar declination and the solar time, 
-            where the time is relative to solar noon, being 0.  For 
-            example, solar 7am is -5, 4pm is 4.
+        Based on the relative solar declination and the solar time, 
+        where the time is relative to solar noon, being 0.  For 
+        example, solar 7am is -5, 4pm is 4.
 
-            @type  sun_dec: float
-            @param day_number: sun relative declination between -23.45 and 
-                               23.45 about
+        @type  sun_dec: float
+        @param day_number: sun relative declination between -23.45 and 
+                           23.45 about
 
-            @type  rel_solar_hour: float
-            @param rel_solar_hour: time in hours, relative to solar noon
-                                   which is 0.  ex: 1.25 is 1:15pm
+        @type  rel_solar_hour: float
+        @param rel_solar_hour: time in hours, relative to solar noon
+                               which is 0.  ex: 1.25 is 1:15pm
 
-            @rtype : tuple or None
-            @return: tuple of x,y coordinates of shadow tip on surface
-                     of sundial, if the shadow intersects the surface.
-                     If no intersection, returns None.
+        @rtype : tuple or None
+        @return: tuple of x,y coordinates of shadow tip on surface
+                 of sundial, if the shadow intersects the surface.
+                 If no intersection, returns None.
         """
         # first create vector angled from the sun straight overhead at 
         # declination specified by y, as if we were at the equator
@@ -350,14 +403,14 @@ class FlatSundial(Base):
         shadow = vector.rotate(shadow, self._latitude, vector.ROTATE_X)
         #print ("after:" ,shadow)
 
-        if self.rot:
+        if self._rot:
             # since we are rotating the sun instead of the surface, we apply
             # the transformations one axis at a time, Z, Y ,X.  If we were 
             # rotating the surface we'd apply them X, Y, Z.  Otherwise the
             # result of the sun cone relative to the surface won't be the same.
-            shadow = vector.rotate(shadow, -self.rot[2],vector.ROTATE_Z)
-            shadow = vector.rotate(shadow, -self.rot[1],vector.ROTATE_Y)
-            shadow = vector.rotate(shadow, -self.rot[0],vector.ROTATE_X)
+            shadow = vector.rotate(shadow, -self._rot[2],vector.ROTATE_Z)
+            shadow = vector.rotate(shadow, -self._rot[1],vector.ROTATE_Y)
+            shadow = vector.rotate(shadow, -self._rot[0],vector.ROTATE_X)
 
 
         # if the z axis of the vector now points away from the surface,
@@ -370,9 +423,18 @@ class FlatSundial(Base):
 
         return (shadow[0], self.y_flip * shadow[1]) # shadow's Z should be zero.
 
-    def set_dateline_function(self):
-        # something like, x_sundec_to_y
-        
+    def _set_dateline_function(self):
+        """
+        Derive the curve function for a date line on this chart given
+        the current latitude and chart orientation, and assign this
+        curve function to self.dateline().  The reason we do this is because
+        certain computations need to only be done once when the latitude 
+        and chart orientation are set, and we can cache these results in
+        a function closure. The reason for using a closure is to gain a tiny
+        bit more speed, rather than have each number looked up as an attribute
+        in the instance.
+        """
+
         # Figure out the resulting cone rotation by rotating a unit vector
         # I'm not sure why this unit vector has to be in the X direction, but
         # this is the only way I could get all the tip[] transforms to apply
@@ -386,10 +448,10 @@ class FlatSundial(Base):
         # Now we add in the incline or tip of the sundial to the
         # unit vector (in both X and Y dimensions)
     
-        if self.rot:
-            v = vector.rotate(v, self.rot[2], vector.ROTATE_X) #Z is really X.??
-            v = vector.rotate(v, self.rot[1], vector.ROTATE_Y) #Y
-            v = vector.rotate(v, self.rot[0], vector.ROTATE_Z) #Z is really X in terms of tip?
+        if self._rot:
+            v = vector.rotate(v, self._rot[2], vector.ROTATE_X) #Z is really X.??
+            v = vector.rotate(v, self._rot[1], vector.ROTATE_Y) #Y
+            v = vector.rotate(v, self._rot[0], vector.ROTATE_Z) #Z is really X in terms of tip?
 
         if abs(v[0]) < EPSILON and abs(v[1]) < EPSILON:
             # chart should not be rotated at all; equator
@@ -432,6 +494,24 @@ class FlatSundial(Base):
         # make this a closure for speed, rather than use attributes to store
         # the above calculations and then call this as a normal method.
         def dateline_formula (x, rel_sun_declination):
+            """
+            Returns the y coordinate given an x value and a relative
+            sun declination angle.  If plotted along x axis, thus function
+            forms a curve, either an ellipse, parabola, or hyperbola,
+            depending on the chart's latitude and orientation.
+
+            @param x: x coordanate
+            @type  x: number
+
+            @param rel_sun_declination: Angle of sun's relative declination
+                                        from -23.45 to 23.45 degrees.
+            @type  rel_sun_declination: number
+
+            @return: y coordinate on the curve at point x
+            @rtype : floating point number
+
+            """
+
             sunangle = 90 - abs(rel_sun_declination)
 
             cos_sun = math.cos(math.radians(sunangle))
@@ -489,13 +569,13 @@ class FlatSundial(Base):
 
     def sundec_line(self, sundec, startx, endx, step):
         """
-            Generate a list of line segments that represent a curve at
-            a specific sun declination, from startx to endx (actual 
-            drawing coordinates).  In a flat projection, this curve will 
-            be either a parabola, hyperbola, or circle, depending on 
-            latitude. In a cylindrical sundial, this line will simply be
-            a straight line from startx to endx at the y coordinate
-            returned from a TAN on the sun's declination angle.
+        Generate a list of line segments that represent a curve at
+        a specific sun declination, from startx to endx (actual 
+        drawing coordinates).  In a flat projection, this curve will 
+        be either a parabola, hyperbola, or circle, depending on 
+        latitude. In a cylindrical sundial, this line will simply be
+        a straight line from startx to endx at the y coordinate
+        returned from a TAN on the sun's declination angle.
 
         """
 
@@ -519,25 +599,24 @@ class FlatSundial(Base):
 
     def day_line(self, day, startx, endx, step):
         """
-            Generate a list of line segments that represent a day
-            curve from startx to endx (actual drawing coordinates).
-            In a flat projection, this curve will be either a 
-            parabola, hyperbola, or circle, depending on latitude.
-            In a cylindrical sundial, this line will simply be
-            a straight line from startx to endx at the y coordinate
-            returned from a TAN on the sun's declination angle.
-
+        Generate a list of line segments that represent a day
+        curve from startx to endx (actual drawing coordinates).
+        In a flat projection, this curve will be either a 
+        parabola, hyperbola, or circle, depending on latitude.
+        In a cylindrical sundial, this line will simply be
+        a straight line from startx to endx at the y coordinate
+        returned from a TAN on the sun's declination angle.
         """
         return sundec_line( eot_table[day][1], startx, endx, step )
 
     def hour_line_for_days(self, hour, start_day, end_day, step):
         """
-            Generate a list of line segments marking the hour line
-            on the chart, but only between the days specified. 
-            The sun's relative declination will be looked up from
-            those days.  If a precision sundial is requested, then
-            these line segments will form part of the analemma
-            figure.
+        Generate a list of line segments marking the hour line
+        on the chart, but only between the days specified. 
+        The sun's relative declination will be looked up from
+        those days.  If a precision sundial is requested, then
+        these line segments will form part of the analemma
+        figure.
         """
 
         # Calculate the hour lines, adjusted for the equation of time
@@ -572,10 +651,10 @@ class FlatSundial(Base):
 
     def hour_line(self, hour, step):
         """
-            Generate a list of line segments corresponding to the
-            hour line specified.  If precision sundial is wanted,
-            only the desired season will be drawn (half of the
-            analemma).  May be more than one line segment returned.
+        Generate a list of line segments corresponding to the
+        hour line specified.  If precision sundial is wanted,
+        only the desired season will be drawn (half of the
+        analemma).  May be more than one line segment returned.
 
         """
         if self.precision_type == NORMAL:
@@ -593,16 +672,16 @@ class FlatSundial(Base):
 
     def gnomon_intersect (self):
         """
-            calculate the coordinates of the end of the shadow-casting
-            gnomon where it intersects the plane of the sundial, when
-            pointing at celestial north pole.  The coordinates are
-            relative to (0,0) which are the coordinates of the tip of the
-            gnomon in the air, self.gnomon_height above the chart, all
-            relative to the chart itself.
+        calculate the coordinates of the end of the shadow-casting
+        gnomon where it intersects the plane of the sundial, when
+        pointing at celestial north pole.  The coordinates are
+        relative to (0,0) which are the coordinates of the tip of the
+        gnomon in the air, self.gnomon_height above the chart, all
+        relative to the chart itself.
 
-            TODO: How to indicate the gnomon is "off the page" as it were?
-                  And calculate the angle of the gnomon and how it should
-                  be placed relative to the chart.
+        TODO: How to indicate the gnomon is "off the page" as it were?
+              And calculate the angle of the gnomon and how it should
+              be placed relative to the chart.
         """
 
         # edge cases:
@@ -621,10 +700,10 @@ class FlatSundial(Base):
 
         gnomon = vector.rotate((0,0,-1), lat, vector.ROTATE_X )
         
-        if self.rot:
-            gnomon = vector.rotate(gnomon, -self.rot[2], vector.ROTATE_Z )
-            gnomon = vector.rotate(gnomon, self.rot[1], vector.ROTATE_Y )
-            gnomon = vector.rotate(gnomon, self.rot[0], vector.ROTATE_X )
+        if self._rot:
+            gnomon = vector.rotate(gnomon, -self._rot[2], vector.ROTATE_Z )
+            gnomon = vector.rotate(gnomon, self._rot[1], vector.ROTATE_Y )
+            gnomon = vector.rotate(gnomon, self._rot[0], vector.ROTATE_X )
 
         if abs(gnomon[2]) < EPSILON:
             # No intersection with the ground
@@ -636,10 +715,10 @@ class FlatSundial(Base):
 
     def center_hour(self):
         """
-            Calculate the solar hour when when the shadow ray is completely
-            perpendicular to the chart's surface.  In other words when the sun
-            is directly over the surface.  For a flat surface on the ground, 
-            this will always be 0 (solar noon).
+        Calculate the solar hour when when the shadow ray is completely
+        perpendicular to the chart's surface.  In other words when the sun
+        is directly over the surface.  For a flat surface on the ground, 
+        this will always be 0 (solar noon).
         """
        
         # imagine a pole pointing straight up from a face.  Now rotate
@@ -648,12 +727,13 @@ class FlatSundial(Base):
         # the solar angle when the shadow is completely perpendicular to
         # the surface.  In other words, the center of the chart.
 
-        temp = vector.rotate( (0,0,1), self.rot[0], vector.ROTATE_X)
-        temp = vector.rotate( temp, self.rot[1], vector.ROTATE_Y)
-        temp = vector.rotate( temp, self.rot[2], vector.ROTATE_Z)
+        temp = vector.rotate( (0,0,1), self._rot[0], vector.ROTATE_X)
+        temp = vector.rotate( temp, self._rot[1], vector.ROTATE_Y)
+        temp = vector.rotate( temp, self._rot[2], vector.ROTATE_Z)
 
         # calculate angle of the X component (along the Y axis)
-        # TODO: test this center hour function better.
+        # TODO: test this center hour function better. It's not quite
+        # right. Probably need to use atan2
         if temp[1] < 0: sign= -1
         else: sign = 1
 
@@ -663,14 +743,14 @@ class FlatSundial(Base):
     
     def hour_angle (self, hour):
         """
-            Returns the uncorrected shadow angle from the point on the chart
-            where the gnomon intersects the chart, where 0 degrees is the top
-            of the chart, and angle is measured like a compass.
-            
-            For cylindrical sundials we'll just return 15 degrees * angle.
+        Returns the uncorrected shadow angle from the point on the chart
+        where the gnomon intersects the chart, where 0 degrees is the top
+        of the chart, and angle is measured like a compass.
+        
+        For cylindrical sundials we'll just return 15 degrees * angle.
 
-            Returns None if the chart is parallel to the gnomon (equator, for
-            example).
+        Returns None if the chart is parallel to the gnomon (equator, for
+        example).
         """
 
         if not self.gnomon_intersect():
@@ -691,9 +771,9 @@ class FlatSundial(Base):
         v = vector.rotate(v, -90+self._latitude, vector.ROTATE_X)
 
         # now rotate the chart to it's desired orientation
-        v = vector.rotate(v, -self.rot[2], vector.ROTATE_Z)
-        v = vector.rotate(v, -self.rot[1], vector.ROTATE_Y)
-        v = vector.rotate(v, -self.rot[0], vector.ROTATE_X)
+        v = vector.rotate(v, -self._rot[2], vector.ROTATE_Z)
+        v = vector.rotate(v, -self._rot[1], vector.ROTATE_Y)
+        v = vector.rotate(v, -self._rot[0], vector.ROTATE_X)
 
         angle = 90-math.degrees(math.atan2(v[0],v[1]))
         if angle < 0: angle += 360
@@ -702,16 +782,29 @@ class FlatSundial(Base):
 
     def __init__(self, *args, **kwargs):
         """
-            
+        @type  rot: tuple of three numbers
+        @kwarg rot: translation in three axis, one at a time in
+                    degrees, first in X, then Y, then Z
+
+        @type  precision_type: one of NORMAL or PRECISION or 0 or 1
+        @kwarg precision_type: indicate whether chart includes equation
+                               of time adjustments in the markings
+
+        @type  precision_season: one of WINTER, SPRING, WINTER_SPRING,
+                                 SUMMER, FALL, SUMMER_FALL, FULL_YEAR,
+                                 0, 1 or 2
+        @kwarg precision_season: indicates which season to generate the
+                                 eot-corrected hour lines for.
+       
+        See sundial Base constructor for more kwargs
 
         """
-        self.rot = kwargs.get('rot',None)
+
         super(FlatSundial,self).__init__(*args, **kwargs)
-        self.precision_type = kwargs.get('precision_type',NORMAL)
-        self.precision_season = kwargs.get('precision_season',SUMMER_FALL)
         
         self.rot = kwargs.get('rot',None)
-        # if it's cylindrical,then tip is ignored
+        self.precision_type = kwargs.get('precision_type',NORMAL)
+        self.precision_season = kwargs.get('precision_season',SUMMER_FALL)
 
         
 

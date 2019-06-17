@@ -7,26 +7,31 @@ FLAT = 1
 EPSILON = 0.00000001
 def get_function(latitude, tip, gnomon_height=1):
     """
-        Returns a function to draw a date line at a particular
-        relative sun angle, corrected for latitude, and for the
-        tip of sundial surface.  Basically we keeping the
-        surface aligned with the Z-axis plane, and rotating the
-        solar "cone" relative to it, based on the latitude and
-        tip.
+    Returns a function to draw a date line at a particular
+    relative sun angle, corrected for latitude, and for the
+    tip of sundial surface.  Basically we keeping the
+    surface aligned with the Z-axis plane, and rotating the
+    solar "cone" relative to it, based on the latitude and
+    tip.
 
-        @type  latitude: number from -90 to 90
-        @param latitude: latitude the chart is for
+    @type  latitude: number from -90 to 90
+    @param latitude: latitude the chart is for
 
-        @type  tip: tuple of two numbers, or None
-        @param tip: If not None, this is the x and y tip to apply
-                    to the sundial surface. For example, to make a sundial that
-                    is facing up, but tipped to the west, tip=(0,15). If the
-                    sundial is on the vertical fact of a building, facing 
-                    SE, tip=(90,-45)
+    @type  tip: tuple of two numbers, or None
+    @param tip: If not None, this is the x and y tip to apply
+                to the sundial surface. For example, to make a sundial that
+                is facing up, but tipped to the west, tip=(0,15). If the
+                sundial is on the vertical fact of a building, facing 
+                SE, tip=(90,-45)
 
-        @type  gnomon_height: number >0
-        @param gnomon_height: height of gnomon perpendicular to the 
-                              the sundial surface.
+    @type  gnomon_height: number >0
+    @param gnomon_height: height of gnomon perpendicular to the 
+                          the sundial surface.
+
+    @rtype : A function with prototype (x, rel_sundec)
+    @return: A curve function appropriate for a certain latitude
+             and chart orientation.
+
     """
     if gnomon_height <=0:
         raise ValueError("Gnonon has to be greater than zero units.")

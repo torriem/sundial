@@ -258,11 +258,14 @@ def svg_sundial_precision(diameter,
             eot = False
 
 
+        # TODO.  There's a bug in linesegment.clip.  When I do a cylindrical, non-
+        # precision sundial chart, the path gets clipped all weird.
         paths = sd.hour_line_for_days(hour-adjustment, sundial.days[which_half][0],
                                       sundial.days[which_half][1], SMALLEST_DATE)
         if radius:
             paths = linesegment.clip_paths_to_circle(paths,(0,y_center),radius)
 
+        print (paths)
         for path in paths:
             gridlines.add(dwg.polyline(path, fill = 'none', **kwargs))
 
@@ -396,11 +399,13 @@ def svg_sundial_precision(diameter,
         # calculate the hour lines, adjusted for the equation of time.
         _timeline_at(h,radius=test_radius,eot=True)
 
-        hour_mark = _sh(h-adjustment,start_angle)
+        if sundial_type == FLAT:
+            hour_mark = _sh(h-adjustment,start_angle)
 
-        if hour_mark and gnomon_intersect:
-            gridlines.add(dwg.line(start=hour_mark,end=gnomon_intersect, stroke_width='1.5pt'))
-            angle = math.degrees(math.atan2(-hour_mark[0]+gnomon_intersect[0],hour_mark[1]-gnomon_intersect[1])) + 180
+            # mark lines from hour to gnomon intersection
+            if hour_mark and gnomon_intersect:
+                gridlines.add(dwg.line(start=hour_mark,end=gnomon_intersect, stroke_width='1.5pt'))
+                angle = math.degrees(math.atan2(-hour_mark[0]+gnomon_intersect[0],hour_mark[1]-gnomon_intersect[1])) + 180
         #break
 
         if h == maxhour-1: continue
