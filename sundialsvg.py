@@ -189,11 +189,12 @@ def svg_sundial_precision(diameter,
 
     gridlines = dwg.g(id='gridlines', stroke='black', style='stroke-linecap:square', stroke_width='1.5pt')
 
-    hourlabels = gridlines.add(dwg.g(font_size=width/12.0/6.0, 
+    hourlabels = gridlines.add(dwg.g(font_size=width/12.0/6.0,
                                      font_family='Arial,sans serif',
                                      font_weight='bold',
+                                     fill='black',
+                                     stroke='none'
                                      ))
-                                     #stroke_width='0.2pt'
     labels = dwg.g(font_size=width/12.0/6.0, font_family='"Times New Roman",Georgia,times,Serif')
     small_labels = dwg.g(font_size=width/12.0/8.0, font_family='"Times New Roman",Georgia,times,Serif')
 
