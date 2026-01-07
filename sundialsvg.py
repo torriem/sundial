@@ -183,7 +183,7 @@ def svg_sundial_precision(diameter,
     height = height * 1.25
 
 
-    print (size, minx, miny, width, height)
+    #print (size, minx, miny, width, height)
     dwg = svgwrite.Drawing('/tmp/sundial.svg', size=size)
     dwg.viewbox(minx=minx,miny=miny,width=width,height=height)
 
@@ -307,7 +307,49 @@ def svg_sundial_precision(diameter,
         minhour=-6
         maxhour=7
 
-    print (minhour, maxhour)
+    # Draw analemma for cylindrical non-precision sundials
+    if sundial_type == CYLINDRICAL and precision_type == sundial.NORMAL:
+        analemma_points = []
+        month_markers = []  # Store (point, month_name) tuples
+
+        for d in xrange(1, 367):
+            point = sd.date_hour_to_xy(d, center_hour - adjustment)
+            if point:
+                analemma_points.append(point)
+
+                # Check if this is the 1st day of a month
+                date = datetime.datetime.strptime("%d %d" % (year, d), '%Y %j')
+
+                day_of_month = int(date.strftime('%d'))
+                if day_of_month == 1:
+                    month_markers.append((point, date.strftime('%b'), date.month))
+
+        # Draw the blue analemma line
+        if analemma_points:
+            gridlines.add(dwg.polyline(analemma_points, fill='none', stroke='blue',
+                                      stroke_width='1.5pt', class_='non-scaling-stroke'))
+
+        # Draw month markers (red circles with black centers) and labels
+        for point, month_name, month_num in month_markers:
+            # Red outer circle
+            gridlines.add(dwg.circle(center=point, r=width/12.0/12.0, fill='red',
+                                    stroke='red', stroke_width='0.5pt', class_='non-scaling-stroke'))
+            # Black inner circle
+            gridlines.add(dwg.circle(center=point, r=width/12.0/18.0, fill='black',
+                                    stroke='none'))
+            # Month label (smaller than small_labels)
+            # Months 1,2,3,4,7,8 go on the left, others on the right
+            if month_num in [1, 2, 3, 4, 7, 8]:
+                label_x = point[0] - width/12.0/8.0
+                text_anchor = 'end'
+            else:
+                label_x = point[0] + width/12.0/8.0
+                text_anchor = 'start'
+
+            small_labels.add(dwg.text(month_name, (label_x, point[1]),
+                                     font_size=width/12.0/10.0, text_anchor=text_anchor,
+                                     fill='black', stroke='none'))
+
     # place line-up marks so the cylinder's rotation can compensate
     # for the difference between solar noon and clock noon.
     if sundial_type == CYLINDRICAL:
@@ -529,8 +571,6 @@ if __name__ == "__main__":
         diameter = args.diameter
         if not args.m:
             diameter *= 25.4 #convert inches to mm
-
-    print (diameter)
 
     if args.timezone and not args.longitude:
         print ("Error! If you specify a timezone you must also specify a specific longitude")

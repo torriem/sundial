@@ -128,7 +128,8 @@ class CylindricalSundial(Base):
                      gnomon on the on surface, relative to the surface.  If
                      the shadow does not touch the surface, returns None
         """
-        return sundec_hour_to_xy(sun_declination(day_number),rel_solar_hour)
+        (x,sundec) = eot_table[day_number]
+        return self.sundec_hour_to_xy(sundec,rel_solar_hour + x/60.0)
 
     def sundec_hour_to_xy(self, sun_dec, rel_solar_hour):
         """
