@@ -187,6 +187,13 @@ def svg_sundial_precision(diameter,
     dwg = svgwrite.Drawing('/tmp/sundial.svg', size=size)
     dwg.viewbox(minx=minx,miny=miny,width=width,height=height)
 
+    # Add stylesheet for non-scaling stroke
+    dwg.defs.add(dwg.style("""
+.non-scaling-stroke {
+    vector-effect: non-scaling-stroke;
+}
+"""))
+
     gridlines = dwg.g(id='gridlines', stroke='black', style='stroke-linecap:square', stroke_width='1.5pt')
 
     hourlabels = gridlines.add(dwg.g(font_size=width/12.0/6.0,
@@ -195,8 +202,8 @@ def svg_sundial_precision(diameter,
                                      fill='black',
                                      stroke='none'
                                      ))
-    labels = dwg.g(font_size=width/12.0/6.0, font_family='"Times New Roman",Georgia,times,Serif')
-    small_labels = dwg.g(font_size=width/12.0/8.0, font_family='"Times New Roman",Georgia,times,Serif')
+    labels = dwg.g(font_size=width/12.0/6.0, font_family='"Times New Roman",Georgia,times,Serif', fill='black', stroke='none')
+    small_labels = dwg.g(font_size=width/12.0/8.0, font_family='"Times New Roman",Georgia,times,Serif', fill='black', stroke='none')
 
     """
     labels.add(dwg.text('DST', _sh(-1.5, 27), text_anchor='middle'))
@@ -207,8 +214,9 @@ def svg_sundial_precision(diameter,
 
     test_radius = ((width/2/1.10))**2
     test_radius2 = (width/2/1.10)
-    gridlines.add(dwg.circle(center=(0,y_center),r=(test_radius2), fill="none"))
 
+    if sundial_type == FLAT:
+        gridlines.add(dwg.circle(center=(0,y_center),r=(test_radius2), fill="none", class_='non-scaling-stroke'))
 
     # convenience closure function to project the horizontal lines onto the surface
     # according to our type (cylinder, flat, inclined, etc).
@@ -228,6 +236,8 @@ def svg_sundial_precision(diameter,
         else:
             radius = None
 
+        # Add non-scaling-stroke class to all lines
+        kwargs['class_'] = 'non-scaling-stroke'
 
         #gridlines.add(dwg.polyline(points, fill = 'none', stroke='red'))
 
@@ -258,15 +268,17 @@ def svg_sundial_precision(diameter,
         else:
             eot = False
 
+        # Add non-scaling-stroke class to all lines
+        kwargs['class_'] = 'non-scaling-stroke'
 
         # TODO.  There's a bug in linesegment.clip.  When I do a cylindrical, non-
         # precision sundial chart, the path gets clipped all weird.
         paths = sd.hour_line_for_days(hour-adjustment, sundial.days[which_half][0],
                                       sundial.days[which_half][1], SMALLEST_DATE)
-        if radius:
+        if radius and sundial_type == FLAT:
             paths = linesegment.clip_paths_to_circle(paths,(0,y_center),radius)
 
-        print (paths)
+        #print (paths)
         for path in paths:
             gridlines.add(dwg.polyline(path, fill = 'none', **kwargs))
 
@@ -299,14 +311,14 @@ def svg_sundial_precision(diameter,
     # place line-up marks so the cylinder's rotation can compensate
     # for the difference between solar noon and clock noon.
     if sundial_type == CYLINDRICAL:
-        gridlines.add(dwg.line(start=_sh(adjustment,23.45), end=_sh(adjustment,29), stroke_width='0.5pt'))
-        gridlines.add(dwg.line(start=_sh(adjustment,-23.45), end=_sh(adjustment,-29), stroke_width='0.5pt'))
+        gridlines.add(dwg.line(start=_sh(adjustment,23.45), end=_sh(adjustment,29), stroke_width='0.5pt', class_='non-scaling-stroke'))
+        gridlines.add(dwg.line(start=_sh(adjustment,-23.45), end=_sh(adjustment,-29), stroke_width='0.5pt', class_='non-scaling-stroke'))
         # Other charts have this compensation built in
 
     if sundial_type == FLAT:
         # mark the place and length of the gnomon
-        gridlines.add(dwg.line(start=(-width/50,0),end=(width/50,0), stroke_width='0.5pt'))
-        gridlines.add(dwg.line(start=(0,0),end=(0,diameter), stroke_width='0.5pt'))
+        gridlines.add(dwg.line(start=(-width/50,0),end=(width/50,0), stroke_width='0.5pt', class_='non-scaling-stroke'))
+        gridlines.add(dwg.line(start=(0,0),end=(0,diameter), stroke_width='0.5pt', class_='non-scaling-stroke'))
 
 
         # if the chart is inverted, we have to use negative angles
@@ -395,7 +407,7 @@ def svg_sundial_precision(diameter,
             hour = (h + 13 + hours_adjustment) % 24
             if hour == 0: hour = 24
             if not time24 and hour > 12: hour -= 12
-            hourlabels.add(dwg.text("%d" % (hour), hourlabel_pos, text_anchor="middle", dy = "250"))
+            hourlabels.add(dwg.text("%d" % (hour), hourlabel_pos, text_anchor="middle", alignment_baseline="auto"))
 
         # calculate the hour lines, adjusted for the equation of time.
         _timeline_at(h,radius=test_radius,eot=True)
@@ -405,7 +417,7 @@ def svg_sundial_precision(diameter,
 
             # mark lines from hour to gnomon intersection
             if hour_mark and gnomon_intersect:
-                gridlines.add(dwg.line(start=hour_mark,end=gnomon_intersect, stroke_width='1.5pt'))
+                gridlines.add(dwg.line(start=hour_mark,end=gnomon_intersect, stroke_width='1.5pt', class_='non-scaling-stroke'))
                 angle = math.degrees(math.atan2(-hour_mark[0]+gnomon_intersect[0],hour_mark[1]-gnomon_intersect[1])) + 180
         #break
 
