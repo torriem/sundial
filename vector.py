@@ -7,9 +7,9 @@ import copy
 """
 
 # Standard unit vectors 
-ROTATE_X = numpy.array([1,0,0], dtype=numpy.float64, copy=False)
-ROTATE_Y = numpy.array([0,1,0], dtype=numpy.float64, copy=False)
-ROTATE_Z = numpy.array([0,0,1], dtype=numpy.float64, copy=False)
+ROTATE_X = numpy.array([1,0,0], dtype=numpy.float64)
+ROTATE_Y = numpy.array([0,1,0], dtype=numpy.float64)
+ROTATE_Z = numpy.array([0,0,1], dtype=numpy.float64)
 
 # rotation matrix cache
 cache_x = {}

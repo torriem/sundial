@@ -1,4 +1,4 @@
-#!/usr/bin/python2
+#!/usr/bin/python
 from __future__ import print_function
 
 """
@@ -913,6 +913,7 @@ created at the equator! Sundial latitude must be something other than zero.")
 
 if __name__ == "__main__":
 
+    FLAT=1
     # some testing.
     mydial1 = AnalemmaticSundial(latitude=49.71, type=FLAT, width=100)
     mydial2 = AnalemmaticSundial(latitude=-49.71, type=FLAT)

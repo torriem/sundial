@@ -229,17 +229,17 @@ if __name__ == '__main__':
     tip = (0,15)
 
 
-    print dateline_func(0,23.45)
-    print _sh_flat(0,23.45)
-    print dateline_func(0,-23.45)
-    print _sh_flat(0,-23.45)
-    print '-----'
-    print dateline_func(0,0)
-    print _sh_flat(0,0)
+    print (dateline_func(0,23.45))
+    print (_sh_flat(0,23.45))
+    print (dateline_func(0,-23.45))
+    print (_sh_flat(0,-23.45))
+    print ('-----')
+    print (dateline_func(0,0))
+    print (_sh_flat(0,0))
 
 
-    print '-----'
-    print dateline_func(100,23.45)
-    print dateline_func(100,-23.45)
+    print ('-----')
+    print (dateline_func(100,23.45))
+    print (dateline_func(100,-23.45))
     
 
