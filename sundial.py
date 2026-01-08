@@ -803,7 +803,7 @@ class FlatSundial(Base):
 
         super(FlatSundial,self).__init__(*args, **kwargs)
         
-        self.rot = kwargs.get('rot',None)
+        self.rot = kwargs.get('rot',(0,0,0))
         self.precision_type = kwargs.get('precision_type',NORMAL)
         self.precision_season = kwargs.get('precision_season',SUMMER_FALL)
 

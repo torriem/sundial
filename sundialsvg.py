@@ -616,12 +616,17 @@ if __name__ == "__main__":
     if args.type:
         if args.type.lower() == 'flat':
             sundial_type = FLAT
+            if not 'rotate' in args:
+                args.rotate = (0,0,0)
     
 
     if args.precision:
         precision_type = sundial.PRECISION
     else:
         precision_type = sundial.NORMAL
+
+    if args.rotate:
+        args.rotate = tuple(args.rotate)
 
     dwg = svg_sundial_precision(diameter,
                                 args.latitude,
