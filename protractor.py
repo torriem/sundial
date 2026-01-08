@@ -139,21 +139,29 @@ def draw_protractor(outer_radius_mm, latitude=None):
                                  end=(tick_end_x, tick_end_y),
                                  stroke_width=stroke_width))
 
-        # Add labels every 10 degrees
-        if degree % 10 == 0:
+        # Add labels every 10 degrees (but skip 0 and 90)
+        if degree % 10 == 0 and degree != 0 and degree != 90:
             label_x = center_x + label_r * cos_a
             label_y = center_y - label_r * sin_a
 
             # Font size proportional to the protractor size (reduced by 15%)
             font_size = outer_r / 8 * 0.85
 
-            labels_group.add(dwg.text(str(degree),
-                                     insert=(label_x, label_y),
-                                     text_anchor='middle',
-                                     alignment_baseline='middle',
-                                     font_family='Arial,sans-serif',
-                                     font_size=font_size,
-                                     font_weight='bold'))
+            # Rotate text to be perpendicular to the radial line
+            # The radial line is at angle 'degree', so perpendicular is degree - 90
+            # We need to adjust for readability - keep text upright
+            rotation_angle = -degree
+
+            # Use both dominant-baseline and alignment-baseline for better compatibility
+            text_elem = dwg.text(str(degree),
+                                insert=(label_x, label_y),
+                                text_anchor='middle',
+                                font_family='Arial,sans-serif',
+                                font_size=font_size,
+                                font_weight='bold',
+                                transform=f'rotate({rotation_angle} {label_x} {label_y})')
+            text_elem['dominant-baseline'] = 'middle'
+            labels_group.add(text_elem)
 
     # Draw latitude line if specified
     if latitude is not None and 0 <= latitude <= 90:
