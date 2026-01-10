@@ -169,18 +169,10 @@ def svg_sundial_precision(diameter,
 
     y_center = miny+(maxy-miny)/2
 
-    #make it 10x8 inches
-    if width/height > 1.25:
-        # bound width to 10
-        page_height = 10 * height/width *inch
-        page_width =  10 *inch
-    else:
-        page_height = 8 *inch
-        page_width = 8  * width/height * inch
 
-    size = (page_width, page_height)
     width = width * 1.10
     height = height * 1.25
+    size = (width*mm, height*mm)
 
 
     #print (size, minx, miny, width, height)
@@ -285,7 +277,7 @@ def svg_sundial_precision(diameter,
 
     def _find_hours():
         if sundial_type == CYLINDRICAL:
-            return (-6,6)
+            return (-7,7)
         
         minhour = 0
         maxhour = 0
@@ -305,7 +297,7 @@ def svg_sundial_precision(diameter,
         minhour, maxhour = _find_hours()
     else:
         minhour=-6
-        maxhour=7
+        maxhour=8
 
     # Draw analemma for cylindrical non-precision sundials
     if sundial_type == CYLINDRICAL and precision_type == sundial.NORMAL:
@@ -350,11 +342,10 @@ def svg_sundial_precision(diameter,
                                      font_size=width/12.0/10.0, text_anchor=text_anchor,
                                      fill='black', stroke='none'))
 
-    # place line-up marks so the cylinder's rotation can compensate
-    # for the difference between solar noon and clock noon.
+    # place line-up marks so chart can be matched to cylinder's solar noon
     if sundial_type == CYLINDRICAL:
-        gridlines.add(dwg.line(start=_sh(adjustment,23.45), end=_sh(adjustment,29), stroke_width='0.5pt', class_='non-scaling-stroke'))
-        gridlines.add(dwg.line(start=_sh(adjustment,-23.45), end=_sh(adjustment,-29), stroke_width='0.5pt', class_='non-scaling-stroke'))
+        gridlines.add(dwg.line(start=_sh(0,23.45), end=_sh(0,29), stroke_width='0.5pt', class_='non-scaling-stroke'))
+        gridlines.add(dwg.line(start=_sh(0,-23.45), end=_sh(0,-29), stroke_width='0.5pt', class_='non-scaling-stroke'))
         # Other charts have this compensation built in
 
     if sundial_type == FLAT:
